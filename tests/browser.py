@@ -1,0 +1,32 @@
+from pathlib import Path
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+from threading import Thread
+from functools import partial
+from playwright.sync_api import sync_playwright,expect
+root=Path(__file__).resolve().parents[1]
+server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)))
+Thread(target=server.serve_forever,daemon=True).start()
+try:
+ with sync_playwright() as p:
+  browser=p.chromium.launch(args=['--no-sandbox'])
+  c=browser.new_context(viewport={'width':320,'height':640},permissions=['clipboard-read','clipboard-write'])
+  page=c.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+  page.goto(f'http://127.0.0.1:{server.server_port}/');page.wait_for_function('!!navigator.serviceWorker.controller')
+  expect(page.locator('#offline')).to_contain_text('Recursos preparados')
+  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+  page.locator('#appearance').select_option('dark');expect(page.locator('html')).to_have_attribute('data-theme','dark')
+  page.locator('#demo').click();expect(page.locator('#draftStatus')).to_contain_text('Borrador guardado')
+  page.locator('#mix').click();expect(page.locator('#result')).to_be_visible()
+  with page.expect_download() as d:page.locator('#backup').click()
+  path=d.value.path()
+  page.locator('#reset').click();page.get_by_role('dialog').get_by_role('button',name='Nuevo proyecto').click()
+  expect(page.locator('#pubStatus')).to_have_text('Sin pista seleccionada.')
+  page.locator('#backupInput').set_input_files(path);page.get_by_role('dialog').get_by_role('button',name='Importar').click()
+  expect(page.locator('#pubStatus')).to_contain_text('Melodía')
+  expect(page.locator('#draftStatus')).to_contain_text('Borrador guardado')
+  page.locator('#share').click();expect(page.locator('#share-qr')).to_be_visible();page.locator('#copy-url').click();expect(page.locator('#share-info')).to_have_text('Copiado.');page.locator('#share-close').click()
+  page.locator('#contact-open').click();page.locator('#contact-message').fill('Prueba ficticia');page.locator('#contact-copy').click();expect(page.locator('#contact-info')).to_have_text('Mensaje copiado.');page.locator('#contact-close').click()
+  c.set_offline(True);page.reload();expect(page.locator('#connection')).to_contain_text('Sin conexión');expect(page.locator('#pubStatus')).to_contain_text('Melodía');expect(page.locator('html')).to_have_attribute('data-theme','dark');page.locator('#mix').click();expect(page.locator('#result')).to_be_visible();assert not errors,errors
+  browser.close()
+finally:server.shutdown()
+print('OK: móvil, temas, borrador, respaldo, QR, contacto, mezcla y offline.')

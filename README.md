@@ -1,4 +1,4 @@
-# Sonido secreto · 1.0.2
+# Sonido secreto · 1.0.3
 Laboratorio de magia acústica. Dos pistas, una mezcla estéreo, cancelación en mono. [Abrir aplicación](https://nachomartinez1996.github.io/sondiosecreto/).
 
 Sin servidores ni cuentas. Usa Web Audio, MediaRecorder, IndexedDB y WAV PCM. El archivo de proyecto .ssecret conserva ambas pistas y ajustes. Grabación requiere HTTPS o localhost. Enviar WAV como archivo; los dispositivos estéreo o la compresión pueden alterar la cancelación.

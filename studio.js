@@ -174,7 +174,7 @@ on('rn-apply','click',enqueue(async()=>{
 $('gen-type').replaceChildren(...GENERATED_EFFECTS.map(e=>opt(e.id,e.name)));
 on('gen-create','click',enqueue(async()=>{
  const id=$('gen-type').value,duration=cap(num($('gen-duration'),5),.5,30),intensity=cap(num($('gen-intensity'),75),0,100)/100;
- const seed=$('gen-seed').value===''?undefined:cap(Math.floor(num($('gen-seed'))),0,4294967295);
+ const seed=$('gen-seed').value===''?crypto.getRandomValues(new Uint32Array(1))[0]:cap(Math.floor(num($('gen-seed'))),0,4294967295);
  const s=generateEffect(id,{duration,intensity,seed}),blob=encodeWav({sampleRate:s.sampleRate,channels:Array.from({length:Math.min(2,s.numberOfChannels)},(_,i)=>s.getChannelData(i))});
  const a=await putAsset(blob,{name:(GENERATED_EFFECTS.find(e=>e.id===id)?.name||id)+' (sintetizado).wav',kind:'audio',duration:s.length/s.sampleRate});sources.set(a.id,s);assets.push(a);renderLibrary();notice('Nuevo efecto creado localmente y guardado en la biblioteca.');
 }));

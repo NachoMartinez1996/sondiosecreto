@@ -121,6 +121,13 @@ function clearRestorationPreview(){
  restorationPreview=null;
  $('rn-apply').disabled=true;const a=$('rn-preview');a.pause();a.hidden=true;a.removeAttribute('src');if(playerUrls.has('rn-preview')){URL.revokeObjectURL(playerUrls.get('rn-preview'));playerUrls.delete('rn-preview')}
 }
+async function refreshNoiseState(){
+ try{
+  const v=await noiseModelStatus(),label=$('rn-model-status');
+  label.dataset.state=v.cached?'ready':'missing';
+  label.textContent=v.cached?'✓ Descargado y comprobado · modelo disponible sin conexión.':v.available?'Modelo disponible solo en esta sesión. No se confirmó una copia local.':'Modelo aún no descargado.';
+ }catch{$('rn-model-status').textContent='No se pudo comprobar el almacenamiento local.'}
+}
 function rnMessage(message){$('rn-status').textContent=message}
 function rnProgress(value){
  const p=$('rn-progress');p.hidden=false;
@@ -136,7 +143,7 @@ async function withRestoration(work){
   await work(restorationController.signal);
  }catch(e){rnMessage(e?.name==='AbortError'?'Procesamiento cancelado.':(e?.message||String(e)));}
  finally{
-  if(acquired){restorationController=null;$('rn-cancel').disabled=true;$('rn-prepare').disabled=false;$('rn-restore').disabled=false;$('rn-apply').disabled=!restorationPreview;$('rn-progress').hidden=true;acquireAdvanced('studio-restoration-panel',false)}
+  if(acquired){await refreshNoiseState();restorationController=null;$('rn-cancel').disabled=true;$('rn-prepare').disabled=false;$('rn-restore').disabled=false;$('rn-apply').disabled=!restorationPreview;$('rn-progress').hidden=true;acquireAdvanced('studio-restoration-panel',false)}
  }
 }
 function clipSlice(src,c){
@@ -179,7 +186,7 @@ on('gen-create','click',enqueue(async()=>{
  const a=await putAsset(blob,{name:(GENERATED_EFFECTS.find(e=>e.id===id)?.name||id)+' (sintetizado).wav',kind:'audio',duration:s.length/s.sampleRate});sources.set(a.id,s);assets.push(a);renderLibrary();notice('Nuevo efecto creado localmente y guardado en la biblioteca.');
 }));
 async function initAdvanced(){
- try{const v=await noiseModelStatus();if(v.cached)rnMessage('Modelo disponible en caché. Podés restaurar sin conexión.');else if(v.available)rnMessage('Modelo listo en esta sesión.');}catch{}
+ await refreshNoiseState();
  installCloud({mount:$('cloud'),getProject:async()=>{await flush();return withHistory()},makeBackup,restoreBackup,onRestore:async(p)=>{await flush();await load(p);notice('Copia de la nube restaurada como proyecto independiente.');},onBusy:v=>acquireAdvanced('studio-cloud',v)});
  asrPanel=mountTranscription({container:$('transcription'),
  getAudio:async()=>{if(!project||rec)throw Error('Primero finalizá la grabación.');transcriptSource={id:project.id,tracks:JSON.stringify(project.tracks)};return await mix(false)},

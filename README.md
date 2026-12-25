@@ -1,9 +1,10 @@
-# Resonancia · 2.1.1
+# Resonancia · 2.1.2
 
 Estudio de grabación, edición y producción local de audio y podcasts, con Sonido secreto como laboratorio de magia acústica independiente.
 
 [Abrir Resonancia](https://nachomartinez1996.github.io/sondiosecreto/) · [Sonido secreto](https://nachomartinez1996.github.io/sondiosecreto/sonido-secreto.html)
 
+- Guía de uso integrada en el encabezado del estudio: 15 capítulos, ejemplos, diccionario y búsqueda de palabras; disponible offline y sin abandonar la edición.
 - Edición local multipista no destructiva: los originales se guardan como recursos inmutables en IndexedDB. Grabación, mezcla, efectos DSP, biblioteca, guion, transcripción editable, respaldo y exportación WAV.
 - Restauración de voz neuronal opcional [RNNoise](RNNOISE.md), descarga explícita de 4,83 MB. Compará antes de aplicar; se crea un WAV derivado, reversible con Deshacer. No recupera información perdida ni garantiza restauración profesional.
 - [Whisper tiny multilingüe](TRANSCRIPCION.md) transcribe la mezcla o intervalos de hasta 10 minutos localmente tras preparar el modelo (aprox. 65–75 MB); revisá resultados, exportá SRT o incorporá a la ficha previa confirmación. 

@@ -1,3 +1,4 @@
+import './studio-navigation.js';
 import {restoreNoise,prepareNoiseModel,noiseModelStatus} from './studio-restore.mjs';
 import {GENERATED_EFFECTS,generateEffect} from './studio-soundgen.mjs';
 import {mountTranscription} from './studio-transcription.mjs';
@@ -18,7 +19,7 @@ function player(which,blob){const a=$(which);a.pause();if(playerUrls.has(which))
 function stopMix(){const a=$('mix-player');a.pause();a.hidden=true;$('mix-info').textContent=''}
 function enqueue(fn){return async(e)=>{if(busy){notice('Esperá a que termine el procesamiento actual.');return;}busy++;try{await fn(e)}catch(err){error(err)}finally{busy--;}}}
 function on(id,event,fn){$(id).addEventListener(event,fn)}
-for(const event of ['click','change'])document.getElementById('studio').addEventListener(event,e=>{if((!project||busy)&&e.target.closest('button,input,select,textarea')&&!e.target.closest('a')&&!(advancedOwner&&e.target.closest('#'+advancedOwner))){e.preventDefault();e.stopImmediatePropagation();notice(!project?'Esperá que se abra el almacenamiento local.':'Esperá que termine el procesamiento actual.');}},true);
+for(const event of ['click','change'])document.getElementById('studio').addEventListener(event,e=>{if((!project||busy)&&e.target.closest('button,input,select,textarea')&&!e.target.closest('a')&&!e.target.closest('[data-studio-nav],#guide-open')&&!(advancedOwner&&e.target.closest('#'+advancedOwner))){e.preventDefault();e.stopImmediatePropagation();notice(!project?'Esperá que se abra el almacenamiento local.':'Esperá que termine el procesamiento actual.');}},true);
 function setLastProject(){try{localStorage.setItem(activeKey,project.id)}catch{}}
 function snapshot(){const copy=clone(project);delete copy.history;return copy}
 function withHistory(){const copy=snapshot();const history={undo:[],redo:[]};let size=0;for(const [key,items] of [['undo',undo],['redo',redo]]){for(const q of items.slice(-20).reverse()){const n=JSON.stringify(q).length;if(size+n>1000000)break;size+=n;history[key].unshift(q);}}copy.history=history;return copy}
@@ -45,7 +46,7 @@ function button(label,action,cls=''){const b=el('button',label,cls);b.type='butt
 function field(label,inp){const l=el('label',label);l.append(inp);return l}
 function input(type,value,onchange,opts={}){const i=el('input');i.type=type;Object.assign(i,opts);if(type==='checkbox')i.checked=Boolean(value);else i.value=value;i.addEventListener('change',()=>onchange(i));return i}
 function updateHistory(){$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('duration').textContent=fmt(duration(project));}
-function render(){if(!project)return;const before=$('target').value;$('title').value=project.title;const opts=project.tracks.map(t=>opt(t.id,t.name));$('target').replaceChildren(...opts);$('target').value=project.tracks.some(t=>t.id===before)?before:project.tracks[0].id;$('clip-target').replaceChildren(...project.tracks.map(t=>opt(t.id,t.name)));renderTracks();renderTimeline();renderClip();for(const e of $('podcast').querySelectorAll('[data-meta]'))e.value=project.podcast[e.dataset.meta]||'';updateCover();updateHistory()}
+function render(){if(!project)return;const before=$('target').value;$('title').value=project.title;$('active-title').textContent=project.title;$('active-title').title=project.title;const opts=project.tracks.map(t=>opt(t.id,t.name));$('target').replaceChildren(...opts);$('target').value=project.tracks.some(t=>t.id===before)?before:project.tracks[0].id;$('clip-target').replaceChildren(...project.tracks.map(t=>opt(t.id,t.name)));renderTracks();renderTimeline();renderClip();for(const e of $('podcast').querySelectorAll('[data-meta]'))e.value=project.podcast[e.dataset.meta]||'';updateCover();updateHistory()}
 function renderTimeline(){const target=$('timeline'),len=Math.max(1,duration(project));target.replaceChildren();for(const track of project.tracks){target.append(el('small',track.name));const row=el('div','','timeline-row');for(const c of track.clips){const b=button(assetName(c.assetId),()=>selectClip(track,c),'timeline-clip');b.title=assetName(c.assetId)+' · '+sec(c.start)+' s';b.style.left=(100*c.start/len)+'%';b.style.width=Math.max(.2,100*c.duration/len)+'%';row.append(b)}target.append(row)}}
 function assetName(id){return assets.find(a=>a.id===id)?.name||'Audio'}
 function selectClip(track,c){selected={trackId:track.id,clipId:c.id};silences=[];renderTracks();renderClip();$('clip').scrollIntoView({block:'nearest',behavior:'smooth'})}
@@ -72,7 +73,7 @@ try{addClip(asset,state.t);notice('Toma guardada en el proyecto y la biblioteca.
  try{const ac=audioContext();await ac.resume();state.node=ac.createMediaStreamSource(stream);state.analyser=ac.createAnalyser();state.analyser.fftSize=512;state.node.connect(state.analyser)}catch{}try{r.start(200)}catch(err){stream.getTracks().forEach(x=>x.stop());rec=null;syncRec();throw err}syncRec();tickRec(state)}
 function recToggle(){if(!rec)return;if(rec.r.state==='recording'){rec.r.pause();rec.pausedAt=performance.now();rec.elapsed+=rec.pausedAt-rec.start}else if(rec.r.state==='paused'){rec.r.resume();rec.start=performance.now()}syncRec()}
 function tickRec(st){if(rec!==st)return;const ms=st.elapsed+(st.r.state==='recording'?performance.now()-st.start:0);$('time').textContent=fmt(ms/1000);if(ms/1000>=maxSeconds&&st.r.state!=='inactive'){st.r.stop();return}if(st.analyser){const a=new Uint8Array(st.analyser.fftSize),c=$('live-wave'),g=c.getContext('2d');st.analyser.getByteTimeDomainData(a);g.clearRect(0,0,c.width,c.height);g.beginPath();g.strokeStyle='#529cb9';a.forEach((v,i)=>{const x=i*c.width/a.length,y=v*c.height/256;i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()}st.frame=requestAnimationFrame(()=>tickRec(st))}
-function syncRec(){const state=rec?.r.state;$('record').disabled=!!rec;$('pause').disabled=!rec||state==='inactive';$('stop').disabled=!rec||state==='inactive';$('pause').textContent=state==='paused'?'Continuar':'Pausar';$('rec-state').textContent=state==='paused'?'En pausa':state==='recording'?'Grabando…':rec?'Guardando toma…':'Sin grabar';$('live-wave').hidden=!rec;for(const id of ['new','delete','import-backup','project-list'])$(id).disabled=!!rec}
+function syncRec(){const state=rec?.r.state;$('record').disabled=!!rec;$('pause').disabled=!rec||state==='inactive';$('stop').disabled=!rec||state==='inactive';$('pause').textContent=state==='paused'?'Continuar':'Pausar';$('rec-state').textContent=state==='paused'?'En pausa':state==='recording'?'Grabando…':rec?'Guardando toma…':'Sin grabar';$('live-wave').hidden=!rec;const shortcut=$('rec-link');shortcut.hidden=!rec;shortcut.textContent=(state==='paused'?'Toma en pausa':state==='recording'?'Grabando…':'Guardando toma…')+' · Ir a grabación';for(const id of ['new','delete','import-backup','project-list','target'])$(id).disabled=!!rec}
 function updateCover(){const id=project.podcast.coverAssetId,img=$('cover-preview');if(coverUrl){URL.revokeObjectURL(coverUrl);coverUrl=null}img.hidden=true;if(id)getAsset(id).then(a=>{if(project?.podcast.coverAssetId===id&&a?.blob){if(coverUrl)URL.revokeObjectURL(coverUrl);coverUrl=URL.createObjectURL(a.blob);img.src=coverUrl;img.hidden=false}}).catch(error)}
 function promptText(){return ['intro','script','outro'].map(id=>project.podcast[id]||'').filter(Boolean).join('\n\n')||'Todavía no hay guion. Escribilo en la ficha del episodio.'}
 let scrolling=false,lastFrame=0;
@@ -115,7 +116,9 @@ function acquireAdvanced(owner,active){
  if(active){
   if(!project||rec||busy)throw Error('Terminá la grabación o el procesamiento actual antes de continuar.');
   busy++;advancedOwner=owner;
- }else if(advancedOwner===owner){advancedOwner=null;busy=Math.max(0,busy-1)}
+  const task=$('task-link'),entries={'studio-restoration-panel':['editor','Restauración de voz'],'studio-transcription':['podcast','Transcripción local'],'studio-cloud':['project','Copia en la nube']},pair=entries[owner];
+  if(pair){task.dataset.target=pair[0];task.textContent=pair[1]+' en curso · Volver';task.hidden=false}
+ }else if(advancedOwner===owner){advancedOwner=null;busy=Math.max(0,busy-1);$('task-link').hidden=true}
 }
 function clearRestorationPreview(){
  restorationPreview=null;

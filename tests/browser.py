@@ -55,7 +55,7 @@ try:
   expect(page.locator('#connection')).to_contain_text('Sin conexión')
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   assert page.locator('#pwa-dock').evaluate("e=>getComputedStyle(e).position==='fixed'")
-  expect(page.locator('#version')).to_contain_text('2.1.0')
+  expect(page.locator('#version')).to_contain_text('2.1.1')
   import wave,io,math,struct
   out=io.BytesIO()
   with wave.open(out,'wb') as audio:
@@ -68,6 +68,17 @@ try:
   # Advanced modules are optional; a fresh offline launch must remain usable.
   expect(page.locator('#studio-transcription')).to_contain_text('Transcripción',timeout=15000)
   expect(page.locator('#studio-cloud')).to_contain_text('nube',ignore_case=True,timeout=15000)
+  expect(page.locator('#asr-model-status')).to_contain_text('aún no descargado')
+  expect(page.locator('#asr-run')).to_be_disabled()
+  # Cache state must persist and derive from actual resources, not a localStorage flag.
+  page.evaluate("""async()=>{const m=await import('./studio-asr-core.mjs');const c=await caches.open(m.ASR_MODEL_CACHE);await c.put(m.ASR_MODEL_FILES[0],new Response('{}'));window.dispatchEvent(new Event('focus'));}""")
+  expect(page.locator('#asr-model-status')).to_contain_text('Descarga incompleta · 1/10')
+  page.locator('#asr-clear').click()
+  page.get_by_role('dialog',name='Borrar modelo local').get_by_role('button',name='Cancelar').click()
+  expect(page.locator('#asr-model-status')).to_contain_text('1/10')
+  page.locator('#asr-clear').click()
+  page.get_by_role('dialog',name='Borrar modelo local').get_by_role('button',name='Borrar modelo',exact=True).click()
+  expect(page.locator('#asr-model-status')).to_contain_text('aún no descargado')
   page.locator('#studio-restoration-panel summary').click()
   page.locator('#studio-rn-restore').click()
   expect(page.locator('#studio-rn-status')).to_contain_text('Prepará el modelo')

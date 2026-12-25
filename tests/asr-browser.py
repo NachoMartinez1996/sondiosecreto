@@ -4,7 +4,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from functools import partial
 from tempfile import TemporaryDirectory
-import subprocess
+import hashlib
+from urllib.request import urlopen
 from playwright.sync_api import sync_playwright, expect
 root=Path(__file__).resolve().parents[1]
 srv=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)))
@@ -12,7 +13,13 @@ Thread(target=srv.serve_forever,daemon=True).start()
 try:
  with TemporaryDirectory() as tmp, sync_playwright() as p:
   wav=Path(tmp)/'voz.wav'
-  subprocess.run(['espeak-ng','-v','es','-s','135','-w',str(wav),'Hola. Esta es una prueba de grabación. Buenos días.'],check=True)
+  # Licensed synthetic Rioplatense speech from mathigatti, Piper Daniela high reference (CC BY-SA 4.0).
+  # Source card: https://huggingface.co/mathigatti/piper-es_AR-daniela-medium
+  # eSpeak's robotic sample was badly recognized; use the more natural published reference for this smoke test.
+  url='https://huggingface.co/mathigatti/piper-es_AR-daniela-medium/resolve/main/samples/daniela-high-referencia.wav'
+  with urlopen(url,timeout=45) as source: sample=source.read(2*1024*1024)
+  assert hashlib.sha256(sample).hexdigest()=='2c25035e2c2b1949a463016352e23ed00693134f2a27a4bcd21bba21eec91a19'
+  wav.write_bytes(sample)
   browser=p.chromium.launch(args=['--no-sandbox'])
   context=browser.new_context(viewport={'width':390,'height':844})
   page=context.new_page()
@@ -34,7 +41,7 @@ try:
   expect(page.locator('#asr-status')).to_contain_text('Transcripción completada',timeout=3000)
   result=page.locator('#asr-text').input_value()
   print('Whisper result:',result)
-  assert len(result.strip())>3 and any(word in result.lower() for word in ('hola','prueba','grabación','buenos','días'))
+  assert len(result.strip())>8 and sum(word in result.lower() for word in ('hola','costanera','paraguas','película','caminar','llover'))>=2
   page.locator('#asr-text').fill('Narración revisada.')
   page.locator('#asr-apply').click()
   expect(page.locator('#studio-podcast [data-meta="transcript"]')).to_have_value('Narración revisada.')
@@ -52,7 +59,9 @@ try:
   expect(page.locator('#asr-cancel')).to_be_disabled(timeout=300000)
   print('Inferencia:',page.locator('#asr-status').inner_text(),flush=True)
   expect(page.locator('#asr-status')).to_contain_text('Transcripción completada',timeout=3000)
-  assert len(page.locator('#asr-text').input_value().strip())>3
+  offline_result=page.locator('#asr-text').input_value()
+  print('Whisper offline:',offline_result,flush=True)
+  assert len(offline_result.strip())>8 and sum(word in offline_result.lower() for word in ('hola','costanera','paraguas','película','caminar','llover'))>=2
   expect(page.locator('#studio-podcast [data-meta="transcript"]')).to_have_value('Narración revisada.')
   browser.close()
 finally:srv.shutdown();srv.server_close()

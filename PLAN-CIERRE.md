@@ -20,3 +20,6 @@
 - Se conserva la edición no destructiva, exportación WAV PCM estéreo e historial reversible (hasta 50 cambios en sesión y hasta 20 por sentido, dentro de un presupuesto de 1 MB, al reabrir). La biblioteca también alimenta directamente cualquiera de las dos pistas de Sonido secreto. El respaldo binario versionado incluye los originales referenciados, metadatos y portada sin sustituir proyectos existentes.
 - Los perfiles de voz aplican filtros, compresión, puerta de ruido y normalización básicos. No equivalen al aislamiento de voces por IA; ninguna transcripción automática se promete en esta etapa.
 - Pendientes: pruebas con micrófonos físicos/Android/iOS y proyectos largos, compresión avanzada/restauración espectral, formatos de salida adicionales, transcripción automática local y sincronización selectiva opcional. El almacenamiento y la memoria dependen del dispositivo.
+
+## 2.0.1
+- Si el navegador graba pero no logra decodificar una toma, conserva el archivo original en la biblioteca; ante error de almacenamiento prepara su descarga. Guarda cambios pendientes también al ocultar la página.

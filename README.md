@@ -1,4 +1,4 @@
-# Resonancia · 2.0.0
+# Resonancia · 2.0.1
 
 Estudio de grabación, edición y producción de audio y podcasts, con Sonido secreto como laboratorio de magia acústica independiente.
 

@@ -2,10 +2,10 @@
 const lessons = [
  ['Primeros pasos: tu primera grabación', `
   <p>Imaginá Resonancia como una mesa donde acomodás grabaciones sin romper el original. No necesitás saber editar audio.</p>
-  <ol><li>En <b>Tu proyecto</b>, tocá <b>Nuevo proyecto</b> y escribí un nombre.</li><li>En <b>Grabación e importación</b>, elegí <b>Destino</b> (Pista 1) y tocá <b>Grabar</b>. Permití el micrófono cuando el dispositivo lo pida. Decí una frase.</li><li>Tocá <b>Finalizar toma</b>.</li><li>En <b>Mezcla y exportación</b>, tocá <b>Preparar mezcla</b> y reproducí el audio.</li><li>Tocá <b>Exportar WAV estéreo</b>. Tu archivo queda en Descargas.</li></ol>
+  <ol><li>Elegí <b>Proyecto</b> en el menú de secciones y tocá <b>Nuevo proyecto</b> y escribí un nombre.</li><li>Elegí <b>Grabación</b> en el menú y, arriba, <b>Pista de destino</b> (Pista 1) y tocá <b>Grabar</b>. Permití el micrófono cuando el dispositivo lo pida. Decí una frase.</li><li>Tocá <b>Finalizar toma</b>.</li><li>En <b>Mezcla y exportación</b>, tocá <b>Preparar mezcla</b> y reproducí el audio.</li><li>Tocá <b>Exportar WAV estéreo</b>. Tu archivo queda en Descargas.</li></ol>
   <aside class="guide-tip"><b>Ejercicio de cinco minutos:</b> grabá "Esta es mi primera grabación en Resonancia". Escuchala antes de probar funciones avanzadas.</aside>
   <p><b>Proyectos guardados</b> abre otro proyecto; <b>Guardar</b> conserva cambios localmente; <b>Eliminar proyecto</b> pide confirmación y conserva los originales en la biblioteca.</p>
-  <p>Al pie: <b>Buscar actualización</b> comprueba versiones, <b>Compartir</b> comparte el enlace a Resonancia (no tu grabación) y <b>Preferencias</b> incluye apariencia, instalación y preparación sin conexión.</p>`],
+  <p>En el menú de secciones cambiá entre Proyecto, Grabación, Editor, Mezcla, Biblioteca y Podcasts. El nombre del proyecto, el guardado y la pista de destino quedan arriba. Las vistas mantienen tu trabajo; si salís de una reproducción, se pausa. Si estás grabando o usando IA, el acceso de retorno te permite ir al proceso en curso.</p><p>Al pie: <b>Buscar actualización</b> comprueba versiones, <b>Compartir</b> comparte el enlace a Resonancia (no tu grabación) y <b>Preferencias</b> incluye apariencia, instalación y preparación sin conexión.</p>`],
  ['Diccionario: proyecto, pista, clip, línea temporal y onda', `
   <dl><dt>Proyecto</dt><dd>Una carpeta de trabajo: pistas, cortes, guion y portada de un episodio.</dd>
   <dt>Biblioteca</dt><dd>El cajón de todos tus archivos. Una grabación puede servir en varios proyectos.</dd>
@@ -16,7 +16,7 @@ const lessons = [
   <dt>Forma de onda</dt><dd>El dibujo de montañitas del sonido: altas suelen indicar más volumen, bajas menos volumen o silencio.</dd>
   <dt>Edición no destructiva</dt><dd>Como cortar una fotocopia en lugar del original. Podés experimentar sin modificar la fuente; aun así, hacé respaldos.</dd></dl>`],
  ['Grabar e importar audios', `
-  <p>Una toma es una grabación hecha de una sola vez. Elegí <b>Destino</b> antes de empezar.</p>
+  <p>Una toma es una grabación hecha de una sola vez. Elegí <b>Pista de destino</b> en la barra superior antes de empezar.</p>
   <ol><li>Tocá <b>Grabar</b>. La onda y el contador muestran la grabación en marcha.</li><li>Usá <b>Pausar</b> y <b>Continuar</b> si querés pensar o respirar sin empezar otra toma.</li><li>Tocá <b>Finalizar toma</b>. Se guarda el original en la biblioteca y, si se puede leer, se incorpora a la pista elegida.</li></ol>
   <p>Para un audio existente, elegí la pista y tocá <b>Importar grabaciones</b>. Seleccioná el archivo WAV, MP3, OGG, WebM u otro formato compatible con tu navegador.</p>
   <aside class="guide-tip"><b>Consejo:</b> grabá una prueba corta en un lugar tranquilo. Si una toma no se puede decodificar, buscá el original en la biblioteca y descargalo.</aside>`],

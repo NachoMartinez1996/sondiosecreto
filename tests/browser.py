@@ -55,7 +55,7 @@ try:
   expect(page.locator('#connection')).to_contain_text('Sin conexión')
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   assert page.locator('#pwa-dock').evaluate("e=>getComputedStyle(e).position==='fixed'")
-  expect(page.locator('#version')).to_contain_text('2.1.1')
+  expect(page.locator('#version')).to_contain_text('2.1.2')
   import wave,io,math,struct
   out=io.BytesIO()
   with wave.open(out,'wb') as audio:
@@ -65,6 +65,32 @@ try:
   page.locator('#studio-title').fill('Prueba de Resonancia');page.locator('#studio-title').press('Tab')
   page.locator('#studio-import-audio').set_input_files({'name':'prueba.wav','mimeType':'audio/wav','buffer':original})
   clips=page.locator('#studio-tracks .clip-btn');expect(clips).to_have_count(1,timeout=15000)
+  # Guía real, en modo oscuro, 320 px y sin red. Consultar no abandona el proyecto.
+  page.locator('#guide-open').click()
+  guide=page.get_by_role('dialog',name='Guía de uso de Resonancia')
+  expect(guide).to_be_visible()
+  expect(guide.locator('details')).to_have_count(15)
+  expect(guide.locator('details').first).to_have_attribute('open','')
+  assert guide.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+  expect(guide.locator('#guide-close')).to_be_focused()
+  guide.locator('#guide-search').fill('compresion')
+  expect(guide.locator('details:visible').first).to_contain_text('compresión')
+  expect(guide.locator('details:visible').first).to_have_attribute('open','')
+  assert 0<guide.locator('details:visible').count()<15
+  guide.locator('#guide-search').fill('palabraimposible123')
+  expect(guide.locator('#guide-count')).to_contain_text('No encontré')
+  expect(guide.locator('details:visible')).to_have_count(0)
+  guide.locator('#guide-search').fill('')
+  expect(guide.locator('details:visible')).to_have_count(15)
+  guide.locator('#guide-close').click()
+  expect(guide).to_be_hidden()
+  expect(page.locator('#guide-open')).to_be_focused()
+  expect(page.locator('#studio-title')).to_have_value('Prueba de Resonancia')
+  expect(clips).to_have_count(1)
+  page.locator('#guide-open').click();page.keyboard.press('Escape')
+  expect(guide).to_be_hidden()
+  expect(page.locator('#guide-open')).to_be_focused()
+
   # Advanced modules are optional; a fresh offline launch must remain usable.
   expect(page.locator('#studio-transcription')).to_contain_text('Transcripción',timeout=15000)
   expect(page.locator('#studio-cloud')).to_contain_text('nube',ignore_case=True,timeout=15000)

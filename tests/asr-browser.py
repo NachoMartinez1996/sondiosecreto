@@ -1,0 +1,49 @@
+"""Real optional transcription smoke test; network only for preparation."""
+from pathlib import Path
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from functools import partial
+from tempfile import TemporaryDirectory
+import subprocess
+from playwright.sync_api import sync_playwright, expect
+root=Path(__file__).resolve().parents[1]
+srv=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)))
+Thread(target=srv.serve_forever,daemon=True).start()
+try:
+ with TemporaryDirectory() as tmp, sync_playwright() as p:
+  wav=Path(tmp)/'voz.wav'
+  subprocess.run(['espeak-ng','-v','es','-s','135','-w',str(wav),'Hola. Esta es una prueba de grabación. Buenos días.'],check=True)
+  browser=p.chromium.launch(args=['--no-sandbox'])
+  context=browser.new_context(viewport={'width':390,'height':844})
+  page=context.new_page()
+  page.on('dialog',lambda d:d.accept())
+  page.goto(f'http://127.0.0.1:{srv.server_port}/')
+  page.wait_for_function('!!navigator.serviceWorker.controller',timeout=30000)
+  expect(page.locator('#studio-saved')).to_have_text('Guardado local',timeout=30000)
+  page.locator('#studio-import-audio').set_input_files(wav)
+  expect(page.locator('#studio-tracks .clip-btn')).to_have_count(1,timeout=30000)
+  page.locator('#asr-download').click()
+  expect(page.locator('#asr-status')).to_contain_text('Modelo preparado',timeout=300000)
+  page.locator('#asr-run').click()
+  expect(page.locator('#asr-status')).to_contain_text('Transcripción completada',timeout=300000)
+  result=page.locator('#asr-text').input_value()
+  print('Whisper result:',result)
+  assert len(result.strip())>3 and any(word in result.lower() for word in ('hola','prueba','grabación','buenos','días'))
+  page.locator('#asr-text').fill('Narración revisada.')
+  page.locator('#asr-apply').click()
+  expect(page.locator('#studio-podcast [data-meta="transcript"]')).to_have_value('Narración revisada.')
+  expect(page.locator('#studio-saved')).to_have_text('Guardado local')
+  with page.expect_download() as dl:page.locator('#asr-export').click()
+  assert '-->' in dl.value.path().read_text()
+  context.set_offline(True);page.reload()
+  expect(page.locator('#studio-saved')).to_have_text('Guardado local',timeout=30000)
+  expect(page.locator('#asr-run')).to_be_enabled(timeout=30000)
+  page.locator('#asr-check').click()
+  expect(page.locator('#asr-status')).to_contain_text('Carga local comprobada',timeout=300000)
+  page.locator('#asr-run').click()
+  expect(page.locator('#asr-status')).to_contain_text('Transcripción completada',timeout=300000)
+  assert len(page.locator('#asr-text').input_value().strip())>3
+  expect(page.locator('#studio-podcast [data-meta="transcript"]')).to_have_value('Narración revisada.')
+  browser.close()
+finally:srv.shutdown();srv.server_close()
+print('Whisper: preparación, inferencia real, SRT y recarga sin conexión aprobados.')

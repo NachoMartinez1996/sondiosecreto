@@ -109,14 +109,14 @@ try:
   page.locator('#studio-save').click();expect(page.locator('#studio-status')).to_contain_text('Proyecto guardado')
   # Simulate an unsupported recording decoder: the original must remain downloadable.
   before_assets=page.locator('#studio-library .library-item').count()
-  page.evaluate("window.originalDecode=AudioContext.prototype.decodeAudioData; AudioContext.prototype.decodeAudioData=function(){return Promise.reject(new Error('Simulated decode failure'))}")
+  page.evaluate("()=>{window.originalDecode=AudioContext.prototype.decodeAudioData; AudioContext.prototype.decodeAudioData=function(){return Promise.reject(new Error('Simulated decode failure'))};}")
   page.locator('#studio-record').click();expect(page.locator('#studio-rec-state')).to_have_text('Grabando…',timeout=15000)
   page.wait_for_function("!['0:00','00:00'].includes(document.querySelector('#studio-time').textContent)")
   page.locator('#studio-stop').click();expect(page.locator('#studio-rec-state')).to_have_text('Sin grabar',timeout=15000)
   expect(page.locator('#studio-status')).to_contain_text('La toma original quedó guardada')
   expect(page.locator('#studio-library .library-item')).to_have_count(before_assets+1)
   expect(clips).to_have_count(4)
-  page.evaluate("AudioContext.prototype.decodeAudioData=window.originalDecode")
+  page.evaluate("()=>{AudioContext.prototype.decodeAudioData=window.originalDecode;}")
   # Return to original game, verify draft and studio's library bridge.
   page.get_by_role('link',name='Sonido Secreto ↗').click()
   expect(page.locator('#pubStatus')).to_contain_text('Melodía')

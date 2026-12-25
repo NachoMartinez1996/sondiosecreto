@@ -34,9 +34,10 @@
             "$slot": {
               ".read": "auth != null && auth.uid === $uid && $slot.matches(/^slot[0-9]$/)",
               ".write": "auth != null && auth.uid === $uid && $slot.matches(/^slot[0-9]$/) && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists()))",
-              ".validate": "$slot.matches(/^slot[0-9]$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 6990508"
+              ".validate": "$slot.matches(/^slot[0-9]$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 6990508 && ((newData.parent().parent().child('index').child($slot).child('mode').val() === 'metadata' && newData.val().length <= 1398104) || newData.parent().parent().child('index').child($slot).child('mode').val() === 'full')"
             }
-          }
+          },
+          ".validate": "newData.child('index/slot0').exists() === newData.child('payloads/slot0').exists() && newData.child('index/slot1').exists() === newData.child('payloads/slot1').exists() && newData.child('index/slot2').exists() === newData.child('payloads/slot2').exists() && newData.child('index/slot3').exists() === newData.child('payloads/slot3').exists() && newData.child('index/slot4').exists() === newData.child('payloads/slot4').exists() && newData.child('index/slot5').exists() === newData.child('payloads/slot5').exists() && newData.child('index/slot6').exists() === newData.child('payloads/slot6').exists() && newData.child('index/slot7').exists() === newData.child('payloads/slot7').exists() && newData.child('index/slot8').exists() === newData.child('payloads/slot8').exists() && newData.child('index/slot9').exists() === newData.child('payloads/slot9').exists()"
         }
       }
     }

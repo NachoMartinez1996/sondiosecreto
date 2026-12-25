@@ -23,3 +23,6 @@
 
 ## 2.0.1
 - Si el navegador graba pero no logra decodificar una toma, conserva el archivo original en la biblioteca; ante error de almacenamiento prepara su descarga. Guarda cambios pendientes también al ocultar la página.
+
+## 2.1.0
+- Restauración RNNoise local con comparación y original inmutable; transcripción Whisper tiny con descarga optativa, trabajador independiente, intervalos y SRT; síntesis parametrizable de efectos no musicales; respaldo Firebase selectivo sin subidas automáticas, configuración propia y reglas privadas incluidas. Consultar RNNOISE.md, TRANSCRIPCION.md y CLOUD-SETUP.md. Pruebas en dispositivos físicos y configuración Firebase real pendientes; ningún proveedor obligatorio.

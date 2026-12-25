@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {mixToMono16k,cleanSegments,formatTimestamp,formatSrt,missingArtifacts,ASR_RUNTIME_FILES,ASR_MODEL_FILES} from '../studio-asr-core.mjs';
+const a=new Float32Array(48000).fill(.5),b=new Float32Array(48000).fill(-.25),mix={sampleRate:48000,channels:[a,b],duration:1};
+const pcm=mixToMono16k(mix);assert.equal(pcm.length,16000);assert(pcm.every(v=>Math.abs(v-.125)<1e-5));
+assert.equal(mixToMono16k(mix,{start:.25,end:.75}).length,8000);assert.throws(()=>mixToMono16k(mix,{start:0,end:1,limit:.5}));
+assert.throws(()=>mixToMono16k(mix,{start:2,end:1}));assert.equal(formatTimestamp(3661.002),"01:01:01,002");
+assert.deepEqual(cleanSegments({chunks:[{text:" Hola ",timestamp:[0,2]}]},5,3),[{start:5,end:7,text:"Hola"}]);
+assert(formatSrt([{start:1,end:2,text:"hola"}]).includes("00:00:01,000 --> 00:00:02,000"));
+assert.equal((await missingArtifacts({open:async()=>({match:async()=>({ok:true})})})).length,0);
+assert.equal((await missingArtifacts({open:async()=>({match:async()=>undefined})})).length,ASR_RUNTIME_FILES.length+ASR_MODEL_FILES.length);
+console.log('10 assertions passed: local conversion, limits, timestamps, segments and cache readiness');

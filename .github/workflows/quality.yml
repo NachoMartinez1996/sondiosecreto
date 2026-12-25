@@ -13,7 +13,32 @@ jobs:
         env:
           PWA_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 tools/check_pwa.py .
-      - run: node tests/latest.cjs && node tests/audio.mjs
+      - run: node tests/latest.cjs && node tests/audio.mjs && node tests/studio-audio.mjs && node tests/studio-store.mjs && node tests/studio-restore.mjs && node tests/studio-asr.mjs && node tests/studio-cloud.mjs
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser.py
+  modelos-locales:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/restore-browser.py
+      - run: python tests/asr-browser.py
+  reglas-nube:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock firebase@12.11.0 @firebase/rules-unit-testing firebase-tools
+      - run: npx firebase emulators:exec --only database --project demo-resonancia --config firebase-resonancia-emulator.json 'node tests/studio-cloud-rules.mjs'

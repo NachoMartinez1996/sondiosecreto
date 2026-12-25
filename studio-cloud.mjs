@@ -94,12 +94,13 @@ export function createCloudClient(config,getUser,request=fetch){
     if(getUser()?.uid!==user.uid)error('La sesión cambió. Volvé a intentar.');
     const url=new URL(root+'/users/'+encodeURIComponent(user.uid)+'/resonancia'+path+'.json');
     url.searchParams.set('auth',token);
+    if(method!=='GET')url.searchParams.set('print','silent');
     const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),35000);
     try{
       const response=await request(url,{method,signal:abort.signal,cache:'no-store',credentials:'omit',headers:method==='GET'?{}:{'Content-Type':'application/json'},...(method==='GET'?{}:{body:JSON.stringify(body)})});
       if(!response.ok)error(response.status===401||response.status===403?'Acceso denegado. Revisá Google Auth y las reglas privadas del proyecto Firebase.':'Firebase respondió con error. Verificá la configuración y la cuota.');
       if(getUser()?.uid!==user.uid)error('La sesión cambió. Actualizá el listado.');
-      return await response.json();
+      return response.status===204?null:await response.json();
     }catch(e){
       if(e?.name==='AbortError')error('Tiempo de espera agotado. Actualizá el listado antes de repetir la operación.');
       if(e instanceof TypeError)error('No se pudo conectar. Actualizá el listado antes de repetir la operación.');
@@ -142,23 +143,27 @@ export function createCloudClient(config,getUser,request=fetch){
   }
   return {list,upload,download,remove};
 }
-async function connectAuth(config){
+async function prepareAuth(config){
   const prefix='https://www.gstatic.com/firebasejs/'+SDK+'/';
   const [app,auth]=await Promise.all([import(prefix+'firebase-app.js'),import(prefix+'firebase-auth.js')]);
   const instance=app.initializeApp(config,'resonancia-cloud-'+uid());let session;
   try{
     session=auth.getAuth(instance);await auth.setPersistence(session,auth.inMemoryPersistence);
-    const res=await auth.signInWithPopup(session,new auth.GoogleAuthProvider());
-    if(!res.user)error('No se inició sesión.');
-    return {user:()=>session.currentUser,close:async()=>{try{await auth.signOut(session);}finally{await app.deleteApp(instance);}}};
-  }catch(e){await app.deleteApp(instance);throw Error('Google no pudo iniciar sesión. Revisá el dominio autorizado, la configuración web, la conexión y que el navegador permita ventanas emergentes.');}
+    const close=async()=>{try{await auth.signOut(session);}finally{await app.deleteApp(instance);}};
+    // Called on a distinct click after the SDK is loaded; preserves popup activation.
+    const open=()=>auth.signInWithPopup(session,new auth.GoogleAuthProvider()).then(res=>{
+      if(!res.user)error('No se inició sesión.');
+      return {user:()=>session.currentUser,close};
+    }).catch(()=>error('Google no pudo iniciar sesión. Revisá el dominio autorizado, la configuración web, la conexión y que el navegador permita ventanas emergentes.'));
+    return {open,close};
+  }catch(e){await app.deleteApp(instance);throw Error('No se pudo preparar Google Auth. Revisá la configuración y la conexión.');}
 }
 const E=(name,text,attrs={})=>{const node=document.createElement(name);if(text)node.textContent=text;for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);return node;};
 // Mount independently; parent controls editor saving/loading without coupling storage and UI.
 export function installCloud({mount,getProject,makeBackup=storeBackup,restoreBackup=storeRestore,onRestore=()=>{},onBusy=()=>{}}={}){
   if(typeof mount==='string')mount=document.querySelector(mount);
   if(!mount||typeof getProject!=='function')return;
-  mount.replaceChildren();let config=null,session=null,client=null,records=[],busy=false;
+  mount.replaceChildren();let config=null,preparedAuth=null,session=null,client=null,records=[],busy=false;
   try{const saved=localStorage.getItem(CONFIG_KEY);if(saved)config=validateCloudConfig(saved);}catch{}
   const title=E('h2','Copias privadas en la nube (opcional)');
   const intro=E('p','Tu edición y biblioteca son locales. Solo se envía una copia cuando la elegís y confirmás. Sin cuenta ni servicios pagos obligatorios.');
@@ -170,7 +175,7 @@ export function installCloud({mount,getProject,makeBackup=storeBackup,restoreBac
   const saveConfig=E('button','Guardar configuración local',{type:'button'}),forget=E('button','Quitar configuración',{type:'button'});
   const configActions=E('div','',{class:'actions'});configActions.append(saveConfig,forget);detail.append(summary,guide,guideLink,configLabel,configInput,configActions);
   const info=E('p','',{role:'status','aria-live':'polite'});
-  const actions=E('div','',{class:'actions'}),connect=E('button','Conectar Google',{type:'button'}),logout=E('button','Cerrar sesión',{type:'button'}),refresh=E('button','Actualizar copias',{type:'button'});actions.append(connect,logout,refresh);
+  const actions=E('div','',{class:'actions'}),connect=E('button','Preparar conexión Google',{type:'button'}),logout=E('button','Cerrar sesión',{type:'button'}),refresh=E('button','Actualizar copias',{type:'button'});actions.append(connect,logout,refresh);
   const body=E('div'),desc=E('p','Elegí el tipo de copia del proyecto abierto:');
   const kind=E('select','',{'aria-label':'Tipo de copia privada'});
   kind.append(E('option','Solo ficha, guion y edición (sin originales)',{value:'metadata'}),E('option','Copia completa con originales (máximo 5 MiB)',{value:'full'}));
@@ -185,6 +190,7 @@ export function installCloud({mount,getProject,makeBackup=storeBackup,restoreBac
   function redraw(){
     for(const c of controls)c.disabled=busy;
     if(!busy){saveConfig.disabled=!!session;forget.disabled=!config||!!session;configInput.disabled=!!session;connect.disabled=!config||!!session;logout.disabled=!session;refresh.disabled=!session;body.hidden=!session;copy.disabled=!session;listEl.disabled=!records.length;restore.disabled=!selected();sheet.disabled=selected()?.mode!=='metadata';remove.disabled=!selected();}
+    connect.textContent=preparedAuth?'Iniciar sesión con Google':'Preparar conexión Google';
     info.textContent=session?'Cuenta conectada: '+(session.user()?.email||'Google')+' · '+config.projectId:config?'Firebase configurado localmente; falta conectar Google.':'Sin configurar: tus datos permanecen locales.';
     if(!session)body.hidden=true;
   }
@@ -201,10 +207,10 @@ export function installCloud({mount,getProject,makeBackup=storeBackup,restoreBac
     catch(e){modeStatus.textContent=e?.message||'No se pudo completar.';}
     finally{busy=false;if(locked)onBusy(false);redraw();}
   }
-  saveConfig.onclick=()=>task(async()=>{config=validateCloudConfig(configInput.value);try{localStorage.setItem(CONFIG_KEY,JSON.stringify(config));}catch{error('No se pudo guardar la configuración.');}configInput.value=JSON.stringify(config,null,2);return 'Configuración guardada solo en este dispositivo.';});
-  forget.onclick=()=>task(async()=>{if(!await confirm('¿Quitar la configuración de Firebase de este dispositivo? No se eliminan copias remotas.'))return 'Cancelado.';localStorage.removeItem(CONFIG_KEY);config=null;configInput.value='';return 'Configuración quitada.';});
-  connect.onclick=()=>task(async()=>{session=await connectAuth(config);client=createCloudClient(config,session.user);try{setRecords(await client.list());}catch(e){setRecords([]);throw e;}return 'Cuenta conectada. No se subió ningún proyecto.';});
-  logout.onclick=()=>task(async()=>{try{await session.close();}finally{session=null;client=null;setRecords([]);}return 'Sesión cerrada.';});
+  saveConfig.onclick=()=>task(async()=>{const next=validateCloudConfig(configInput.value);if(preparedAuth){await preparedAuth.close();preparedAuth=null;}config=next;try{localStorage.setItem(CONFIG_KEY,JSON.stringify(config));}catch{error('No se pudo guardar la configuración.');}configInput.value=JSON.stringify(config,null,2);return 'Configuración guardada solo en este dispositivo.';});
+  forget.onclick=()=>task(async()=>{if(!await confirm('¿Quitar la configuración de Firebase de este dispositivo? No se eliminan copias remotas.'))return 'Cancelado.';if(preparedAuth){await preparedAuth.close();preparedAuth=null;}localStorage.removeItem(CONFIG_KEY);config=null;configInput.value='';return 'Configuración quitada.';});
+  connect.onclick=()=>task(async()=>{if(!preparedAuth){preparedAuth=await prepareAuth(config);return 'Google Auth listo. Pulsá Iniciar sesión con Google para abrir la ventana.';}session=await preparedAuth.open();client=createCloudClient(config,session.user);try{setRecords(await client.list());}catch(e){setRecords([]);throw e;}return 'Cuenta conectada. No se subió ningún proyecto.';});
+  logout.onclick=()=>task(async()=>{try{await session.close();}finally{session=null;preparedAuth=null;client=null;setRecords([]);}return 'Sesión cerrada.';});
   refresh.onclick=()=>task(async()=>{setRecords(await client.list());return records.length+' copias disponibles.';});
   listEl.onchange=redraw;
   copy.onclick=()=>task(async()=>{

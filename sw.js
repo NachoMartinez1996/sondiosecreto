@@ -16,7 +16,6 @@ event.waitUntil((async()=>{const port=event.ports[0];try{const missing=[];const 
  // Runtime de transcripción: caché independiente, únicamente URLs fijadas y preparadas por el usuario.
 const ASR_CACHE='resonancia-asr-runtime-v1';
 const ASR_URLS=new Set([
-'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.web.min.js',
 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js',
 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.mjs',
 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.wasm'

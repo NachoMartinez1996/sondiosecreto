@@ -10,3 +10,5 @@ El motor es **Transformers.js 3.8.1**, licencia Apache-2.0 ([repositorio](https:
 
 ## Prueba
 `node tests/studio-asr.mjs` verifica resampling, mezcla, intervalos, tiempos SRT, límites y estado de archivos. Para prueba integral cargar una narración corta propia, preparar el modelo, verificar caché, transcribir, editar y exportar SRT, activar modo avión y recargar, volver a transcribir. Comprobar que el texto automático no sobrescriba la ficha sin confirmación. La prueba real de modelo depende del navegador, red inicial y memoria suficientes; no debe confundirse con las pruebas unitarias.
+
+La prueba browser automática usa el [ejemplo de voz argentina Daniela high de mathigatti](https://huggingface.co/mathigatti/piper-es_AR-daniela-medium/blob/main/samples/daniela-high-referencia.wav) (CC BY-SA 4.0, voz de Piper entrenada por larcanio, datos OpenSLR 61). La descarga se comprueba por SHA-256 y es solo un recurso temporal de CI, no pertenece a la biblioteca del usuario. No implica precisión garantizada; el modelo tiny confundió una narración robótica de eSpeak, por lo que las transcripciones siempre necesitan revisión.

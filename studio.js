@@ -182,7 +182,7 @@ async function initAdvanced(){
  try{const v=await noiseModelStatus();if(v.cached)rnMessage('Modelo disponible en caché. Podés restaurar sin conexión.');else if(v.available)rnMessage('Modelo listo en esta sesión.');}catch{}
  installCloud({mount:$('cloud'),getProject:async()=>{await flush();return withHistory()},makeBackup,restoreBackup,onRestore:async(p)=>{await flush();await load(p);notice('Copia de la nube restaurada como proyecto independiente.');},onBusy:v=>acquireAdvanced('studio-cloud',v)});
  asrPanel=mountTranscription({container:$('transcription'),
- getAudio:async()=>{if(!project||rec)throw Error('Primero finalizá la grabación.');if(duration(project)>600)throw Error('Transcribí proyectos de hasta 10 minutos por vez; dividí episodios largos en proyectos o fragmentos.');transcriptSource={id:project.id,tracks:JSON.stringify(project.tracks)};return await mix(false)},
+ getAudio:async()=>{if(!project||rec)throw Error('Primero finalizá la grabación.');transcriptSource={id:project.id,tracks:JSON.stringify(project.tracks)};return await mix(false)},
  getTranscript:()=>project?.podcast?.transcript||'',
  applyTranscript:async text=>{
    let acquired=false;

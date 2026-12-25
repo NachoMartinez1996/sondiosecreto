@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {renderMix,encodeWav,findSilences,waveform,createEffect,EFFECTS,PRESETS} from '../studio-audio.mjs';
+const sr=8000,source=(values,right)=>({sampleRate:sr,length:values.length,numberOfChannels:right?2:1,getChannelData(i){return i===0?values:right||values}});
+const s=source(new Float32Array(sr).fill(.5)), ids=new Map([['s',s]]);
+const clip={id:'c',assetId:'s',start:.1,offset:.25,duration:.5,gain:.8,fadeIn:.1,fadeOut:.1,effects:{preset:'none'}};
+const t={id:'t',name:'Track',gain:.5,pan:1,muted:false,solo:false,clips:[clip]};
+let m=renderMix({tracks:[t]},ids,{sampleRate:sr});
+assert.equal(m.channels[0].length,4800);assert.equal(m.channels[1][0],0);assert.equal(m.channels[1][800],0);assert.ok(Math.abs(m.channels[1][3000]-.2)<1e-6);assert.ok(Math.abs(m.channels[0][3000])<1e-6);assert.equal(m.channels[1].at(-1),0);
+let mono=renderMix({tracks:[{...t,gain:1,pan:0,clips:[{...clip,start:0,duration:.5,fadeIn:0,fadeOut:0,gain:1}]}]},ids,{sampleRate:16000});assert.equal(mono.channels[0].length,8000);assert.equal(mono.channels[1][4000],.5);
+const overlap=renderMix({tracks:[{...t,gain:1,pan:0,clips:[{...clip,start:0,fadeIn:0,fadeOut:0,gain:1}]},{...t,gain:1,pan:0,clips:[{...clip,start:0,fadeIn:0,fadeOut:0,gain:1}]}]},ids,{sampleRate:sr});assert.equal(overlap.channels[0][1000],1);
+const solo=renderMix({tracks:[{...t,solo:true,pan:0,gain:1,clips:[{...clip,start:0,fadeIn:0,fadeOut:0,gain:1}]},{...t,solo:false,pan:0,gain:1,clips:[{...clip,start:0,fadeIn:0,fadeOut:0,gain:1}]}]},ids,{sampleRate:sr});assert.equal(solo.channels[0][1000],.5);
+const norm=renderMix({tracks:[{...t,gain:1,pan:0,clips:[{...clip,start:0,gain:1,fadeIn:0,fadeOut:0,effects:{preset:'personalizado',normalize:true}}]}]},ids,{sampleRate:sr});assert.ok(Math.abs(norm.channels[0][500]-.93)<1e-5);
+const raw=renderMix({tracks:[{...t,gain:1,pan:0,clips:[{...clip,start:0,gain:1,fadeIn:0,fadeOut:0,effects:{preset:'podcast'}}]}]},ids,{sampleRate:sr,bypassEffects:true});assert.equal(raw.channels[0][500],.5);
+const sil=new Float32Array(sr);sil.fill(.3,2000,6000);assert.deepEqual(findSilences(source(sil),.01,.20),[{start:0,end:.24},{start:.76,end:1}]);
+assert.equal(waveform(source(sil),4).length,4);assert.ok(Math.max(...waveform(source(sil)))>.29);
+const wav=encodeWav(m);assert.equal(wav.type,'audio/wav');const dv=new DataView(await wav.arrayBuffer());assert.equal(dv.getUint32(24,true),sr);assert.equal(dv.getUint16(22,true),2);assert.equal(dv.getUint32(40,true),4800*4);
+assert.throws(()=>renderMix({tracks:[{...t,clips:[{...clip,assetId:'absent'}]}]},ids,{sampleRate:sr}),/Faltan/);
+assert.throws(()=>renderMix({tracks:[{...t,clips:[{...clip,start:100000}]}]},ids,{sampleRate:sr}),/límite/);
+for(const e of EFFECTS){const fx=createEffect(e.id,sr);assert.ok(fx.duration>0&&fx.length===fx.getChannelData(0).length);assert.ok(fx.getChannelData(0).some(x=>Math.abs(x)>.001));assert.ok(fx.getChannelData(0).every(x=>Math.abs(x)<=1));}
+assert.equal(Object.keys(PRESETS).length,7);assert.equal(s.getChannelData(0)[0],.5);
+console.log('Pruebas de mezcla, recorte, paneo, efectos, fades, silencios, WAV y biblioteca aprobadas.');

@@ -1,8 +1,13 @@
-# Sonido secreto · 1.0.3
-Laboratorio de magia acústica. Dos pistas, una mezcla estéreo, cancelación en mono. [Abrir aplicación](https://nachomartinez1996.github.io/sondiosecreto/).
+# Resonancia · 2.0.0
 
-Sin servidores ni cuentas. Usa Web Audio, MediaRecorder, IndexedDB y WAV PCM. El archivo de proyecto .ssecret conserva ambas pistas y ajustes. Grabación requiere HTTPS o localhost. Enviar WAV como archivo; los dispositivos estéreo o la compresión pueden alterar la cancelación.
+Estudio de grabación, edición y producción de audio y podcasts, con Sonido secreto como laboratorio de magia acústica independiente.
 
-Publicación: GitHub Pages desde main, raíz. Pruebas: `python tools/check_pwa.py .`, `node tests/audio.mjs`, `node tests/latest.cjs`, `python tests/browser.py` (Playwright + Chromium). Ver [PLAN-CIERRE.md](PLAN-CIERRE.md) y [PWA-GUIA.md](PWA-GUIA.md).
+[Abrir Resonancia](https://nachomartinez1996.github.io/sondiosecreto/) · [Sonido secreto](https://nachomartinez1996.github.io/sondiosecreto/sonido-secreto.html)
 
-Cada pista se puede escuchar por separado antes de mezclar. La grabación muestra su forma de onda y duración en directo; después se muestra la onda completa. Reemplazar una pista requiere confirmación.
+- Edición local con pistas y clips no destructivos: los archivos originales se guardan como recursos inmutables en IndexedDB.
+- Grabación e importación, mezcla, controles de voz, biblioteca sonora, edición reversible, organización de podcasts y exportación.
+- Sonido secreto conserva su almacenamiento, formato `.ssecret`, reproducción mono/estéreo, grabación y mezcla anteriores. El repositorio y la identidad de instalación no cambian.
+- El navegador determina los formatos de importación y grabación admitidos. Exportación WAV PCM; perfiles de mejora DSP básica, no restauración con IA. Los archivos no se envían a ningún servicio.
+- La PWA funciona tras preparar la caché. Guardá respaldos: borrar datos del navegador o usar otro dispositivo no conserva automáticamente proyectos. No hay sincronización en la nube ni suscripción obligatoria.
+
+Pruebas: `python tools/check_pwa.py .`, `node tests/audio.mjs`, `node tests/studio-audio.mjs`, `node tests/studio-store.mjs`, `node tests/latest.cjs`, `python tests/browser.py` (Playwright + Chromium). Ver [PLAN-CIERRE.md](PLAN-CIERRE.md).

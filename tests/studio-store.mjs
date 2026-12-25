@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {newProject,validateProject,encodeBackup,decodeBackup,uid,listProjects} from '../studio-store.mjs';
+if(!globalThis.crypto)Object.defineProperty(globalThis,'crypto',{value:webcrypto});
+const a={id:uid(),name:'grabación.wav',kind:'audio',duration:3,createdAt:new Date().toISOString(),blob:new Blob([new Uint8Array([1,2,3,4,255])],{type:'audio/wav'})};
+const b={id:uid(),name:'portada.png',kind:'image',duration:0,createdAt:a.createdAt,blob:new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'})};
+const c={...a,id:uid(),name:'clip anterior'};
+const p=newProject('Microhistorias');
+p.tracks[0].clips=[{id:uid(),assetId:a.id,start:0,offset:0,duration:3,gain:1,fadeIn:0,fadeOut:0,effects:{preset:'none'}}];
+p.podcast={...p.podcast,series:'Misterios',script:'Guión histórico',coverAssetId:b.id};
+p.history=[{...p.tracks[0].clips[0],assetId:c.id}];
+assert.equal(validateProject(p),p);
+const archive=await encodeBackup(p,[a,b,c]);
+assert.equal(await archive.slice(0,8).text(),'RESONA1\n');
+const decoded=await decodeBackup(archive);
+assert.deepEqual(decoded.project,p);
+assert.equal(decoded.assets.length,3);
+for(const asset of decoded.assets){
+ const original=[a,b,c].find(x=>x.id===asset.id);
+ assert.equal(asset.blob.type,original.blob.type);
+ assert.deepEqual(new Uint8Array(await asset.blob.arrayBuffer()),new Uint8Array(await original.blob.arrayBuffer()));
+}
+await assert.rejects(()=>encodeBackup(p,[a,b]),/Falta/);
+await assert.rejects(()=>encodeBackup(p,[{...a,kind:'image'},b,c]),/Tipo/);
+await assert.rejects(()=>decodeBackup(new Blob(['INVALID!'])),/inválido/);
+await assert.rejects(()=>decodeBackup(archive.slice(0,archive.size-1)),/Tamaño/);
+await assert.rejects(()=>decodeBackup(new Blob([archive,'x'])),/coinciden/);
+assert.throws(()=>validateProject({...p,tracks:[{...p.tracks[0],pan:5}]}),/panorama/);
+assert.throws(()=>validateProject({...p,tracks:[{...p.tracks[0],clips:[p.tracks[0].clips[0],p.tracks[0].clips[0]]}]}),/repetido/);
+const cyc={...p};cyc.history=[cyc];assert.throws(()=>validateProject(cyc),/inválidos/);
+assert.throws(()=>validateProject({...p,history:JSON.parse('{"__proto__":{}}')}),/Clave/);
+if(!globalThis.indexedDB)await assert.rejects(()=>listProjects(),/almacenamiento local/);
+console.log('studio-store: binary backup, immutable originals, metadata validation and rejection checks passed');

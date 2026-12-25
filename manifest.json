@@ -1,6 +1,6 @@
 {
-  "name": "Sonido secreto",
-  "short_name": "Sonido secreto",
+  "name": "Resonancia",
+  "short_name": "Resonancia",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -21,6 +21,6 @@
       "purpose": "any"
     }
   ],
-  "description": "Laboratorio de magia acústica",
+  "description": "Estudio local de audio, podcasts y Sonido secreto",
   "lang": "es-AR"
 }

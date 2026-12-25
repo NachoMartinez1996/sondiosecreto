@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {restoreNoise,NOISE_MODEL} from '../studio-restore.mjs';
+import {generateEffect,GENERATED_EFFECTS} from '../studio-soundgen.mjs';
+const sr=44100,length=13250;
+const a=Float32Array.from({length},(_,i)=>.4*Math.sin(i*.05));
+const b=a.map(x=>x*.7),original=a.slice(),originalB=b.slice();
+const source={sampleRate:sr,length,numberOfChannels:2,getChannelData:i=>i?b:a};
+let destroyed=0;
+const fake={frameSize:480,createDenoiseState(){let prev=new Float32Array(480);return {processFrame(frame){const curr=frame.slice();frame.set(prev.map(x=>x*.5));prev=curr;return .7},destroy(){destroyed++}}}};
+const phases=[];
+const r=await restoreNoise(source,{loadModel:()=>fake,onProgress:p=>phases.push(p.progress)});
+assert.equal(r.method,'rnnoise');assert.equal(r.source.length,length);assert.equal(r.source.sampleRate,sr);assert.equal(r.source.numberOfChannels,2);assert.equal(destroyed,2);assert.equal(phases.at(-1),1);assert.deepEqual(a,original);assert.deepEqual(b,originalB);
+assert.ok(Math.abs(r.source.getChannelData(0)[2000]-a[2000]*.5)<.003,'frame alignment and resampling');
+const dry=await restoreNoise(source,{loadModel:()=>fake,strength:0});assert.deepEqual(dry.source.getChannelData(0),a);
+await assert.rejects(restoreNoise(source,{loadModel:()=>{throw Error('offline')}}),/offline/);
+const fallback=await restoreNoise(source,{loadModel:()=>{throw Error('offline')},allowFallback:true});assert.equal(fallback.method,'dsp');assert.match(fallback.warning,/no IA/);assert.equal(fallback.source.length,length);
+const controller=new AbortController();await assert.rejects(restoreNoise(source,{loadModel:()=>fake,signal:controller.signal,onProgress:p=>{controller.abort()}}),{name:'AbortError'});assert.deepEqual(a,original);
+assert.equal(NOISE_MODEL.version,'2025.1.5');assert.equal(NOISE_MODEL.sha256.length,64);
+for(const effect of GENERATED_EFFECTS){const params={duration:1.5,sampleRate:8000,seed:42,intensity:.7};const f=generateEffect(effect.id,params),g=generateEffect(effect.id,params);assert.equal(f.length,12000);assert.equal(f.numberOfChannels,2);assert.deepEqual(f.getChannelData(0),g.getChannelData(0));assert.ok(f.getChannelData(0).every(x=>Number.isFinite(x)&&Math.abs(x)<=1));assert.ok(f.getChannelData(0).some(x=>Math.abs(x)>.0001));}
+console.log('Restauración local, compensación de trama, control de intensidad, cancelación, alternativa sin IA y síntesis aprobadas.');

@@ -8,7 +8,7 @@
 2. Registrá una app web, sin necesidad de Analytics. Copiá únicamente el objeto público de configuración web (JSON con comillas dobles; no incluyas código JS, comentarios o claves privadas).
 3. En **Authentication > Sign-in method**, habilitá Google. En dominios autorizados, agregá `nachomartinez1996.github.io`. No habilites proveedores que no necesites.
 4. Creá una Realtime Database en modo bloqueado. En su pestaña **Reglas**, revisá y publicá íntegramente [studio-cloud.rules.json](studio-cloud.rules.json) **solo en la base exclusiva de Resonancia**. No uses modo de prueba ni reglas públicas. Las reglas niegan lecturas y escrituras por defecto, y restringen cada UID y cada una de las diez ranuras permitidas. Las copias existentes no se sobrescriben; se pueden eliminar individualmente.
-5. Volvé a configuración de la app web y copiá su `databaseURL` junto al resto de los campos. Debe ser el proyecto propio con dominio `<projectId>.firebaseapp.com` y una URL estándar de la base. En Resonancia, abrí **Copias privadas en la nube**, guardá la configuración local y pulsá **Conectar Google**. Esta configuración es pública de cliente (no una cuenta de servicio); no compartas secretos. Cada sesión requiere acción explícita.
+5. Volvé a configuración de la app web y copiá su `databaseURL` junto al resto de los campos. Debe ser el proyecto propio con dominio `<projectId>.firebaseapp.com` y una URL estándar de la base. En Resonancia, abrí **Copias privadas en la nube**, guardá la configuración local y pulsá **Preparar conexión Google** y luego **Iniciar sesión con Google** (dos acciones separadas para evitar bloqueos de ventanas). Esta configuración es pública de cliente (no una cuenta de servicio); no compartas secretos. Cada sesión requiere acción explícita.
 
 Fuentes oficiales: [Configuración web](https://firebase.google.com/docs/web/setup), [Google Sign-In](https://firebase.google.com/docs/auth/web/google-signin), [Autenticación REST](https://firebase.google.com/docs/database/rest/auth), [Reglas](https://firebase.google.com/docs/database/security/index), [cuotas de RTDB](https://firebase.google.com/docs/database/usage/limits) y [planes](https://firebase.google.com/pricing).
 
@@ -25,3 +25,12 @@ Fuentes oficiales: [Configuración web](https://firebase.google.com/docs/web/set
 ## Pruebas
 
 `node tests/studio-cloud.mjs` no requiere dependencias, prueba el cliente REST contra backend simulado, los límites, verificación de integridad y restauración de metadatos. No constata reglas reales ni login: antes de usar información personal, en Firebase Emulator/Rules Playground probá con dos cuentas que Alice no puede leer o escribir nada de Bob, que anónimo y ranuras fuera de 0–9 son rechazados y que no se permite sobrescribir una ranura. Publicá las reglas únicamente cuando verificaste esos casos. Comprobá inicio de sesión, creación, lectura, descarga y borrado con un archivo de prueba propio antes de subir una grabación importante.
+
+Para ejecutar pruebas de reglas reales sin credenciales ni proyecto de producción, en un entorno de desarrollo con Java y Node instalados:
+
+```sh
+npm install --no-save --no-package-lock firebase@12.11.0 @firebase/rules-unit-testing firebase-tools
+npx firebase emulators:exec --only database --project demo-resonancia --config firebase-resonancia-emulator.json 'node tests/studio-cloud-rules.mjs'
+```
+
+El script está fijado a 127.0.0.1:9000 y al proyecto sintético demo-resonancia. No ejecutar `firebase deploy`. Las reglas del emulador prueban autenticación, separación de UID, límite de ranuras y bytes, creación/eliminación atómica y rechazo de sobrescrituras.

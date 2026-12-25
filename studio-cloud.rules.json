@@ -1,0 +1,44 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        "resonancia": {
+          "index": {
+            ".read": "auth != null && auth.uid === $uid",
+            "$slot": {
+              ".write": "auth != null && auth.uid === $uid && $slot.matches(/^slot[0-9]$/) && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists()))",
+              ".validate": "$slot.matches(/^slot[0-9]$/) && newData.hasChildren(['title','mode','createdAt','bytes','sha256'])",
+              "title": {
+                ".validate": "newData.isString() && newData.val().length <= 300"
+              },
+              "mode": {
+                ".validate": "newData.val() === 'metadata' || newData.val() === 'full'"
+              },
+              "createdAt": {
+                ".validate": "newData.isString() && newData.val().length <= 35"
+              },
+              "bytes": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && ((newData.parent().child('mode').val() === 'metadata' && newData.val() <= 1048576) || (newData.parent().child('mode').val() === 'full' && newData.val() <= 5242880))"
+              },
+              "sha256": {
+                ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "payloads": {
+            "$slot": {
+              ".read": "auth != null && auth.uid === $uid && $slot.matches(/^slot[0-9]$/)",
+              ".write": "auth != null && auth.uid === $uid && $slot.matches(/^slot[0-9]$/) && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists()))",
+              ".validate": "$slot.matches(/^slot[0-9]$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 6990508"
+            }
+          }
+        }
+      }
+    }
+  }
+}

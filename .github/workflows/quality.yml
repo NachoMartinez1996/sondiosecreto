@@ -13,7 +13,18 @@ jobs:
         env:
           PWA_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 tools/check_pwa.py .
-      - run: node tests/latest.cjs && node tests/audio.mjs
+      - run: node tests/latest.cjs && node tests/audio.mjs && node tests/studio-audio.mjs && node tests/studio-store.mjs && node tests/studio-restore.mjs && node tests/studio-asr.mjs && node tests/studio-cloud.mjs
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser.py
+  modelos-locales:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng
+      - run: python tests/restore-browser.py
+      - run: python tests/asr-browser.py

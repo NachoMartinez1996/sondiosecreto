@@ -5,7 +5,7 @@ export const ASR_RUNTIME_CACHE='resonancia-asr-runtime-v1';
 export const ASR_MODEL_CACHE='resonancia-asr-model-v1';
 const base='https://cdn.jsdelivr.net/npm/@huggingface/transformers@'+ASR_VERSION+'/dist/';
 export const ASR_RUNTIME_BASE=base;
-export const ASR_RUNTIME_FILES=[base+'transformers.web.min.js',base+'ort-wasm-simd-threaded.jsep.mjs',base+'ort-wasm-simd-threaded.jsep.wasm'];
+export const ASR_RUNTIME_FILES=[base+'transformers.min.js',base+'ort-wasm-simd-threaded.jsep.mjs',base+'ort-wasm-simd-threaded.jsep.wasm'];
 const modelBase='https://huggingface.co/'+ASR_MODEL+'/resolve/'+ASR_REVISION+'/';
 export const ASR_MODEL_FILES=['config.json','generation_config.json','tokenizer.json','tokenizer_config.json','preprocessor_config.json','onnx/encoder_model_quantized.onnx','onnx/decoder_model_merged_quantized.onnx'].map(x=>modelBase+x);
 export const MAX_ASR_SECONDS=600;

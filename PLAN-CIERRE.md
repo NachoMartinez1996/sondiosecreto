@@ -13,3 +13,10 @@
 ## 24/12/2026 · 1.0.3
 - Migración al pie fijo de PWA-Standards 1.6: versión, compartir y búsqueda manual; preferencias, instalación, contacto y diagnóstico sin conexión en un diálogo independiente. Se reutilizan los controles anteriores y se reserva la altura real del pie.
 - Pruebas: revisión de estructura y versión; verificar CI y comprobación visual en navegador antes de certificar. No modificado el almacenamiento ni el motor.
+
+## 25/12/2026 · Resonancia 2.0.0
+- El estudio es la entrada principal; Sonido secreto conserva su pantalla, cálculos, recursos, borrador y formato de respaldo en una ruta propia. Se mantiene el ID del manifest, la URL y la clave de caché del repositorio.
+- Arquitectura separada: motor DSP determinista, almacenamiento IndexedDB de originales y proyectos, editor multipista, podcast y biblioteca. No se envían audios a servidores. Los efectos son síntesis procedural original; se pueden incorporar archivos propios.
+- Se conserva la edición no destructiva, exportación WAV PCM estéreo e historial reversible (hasta 50 cambios en sesión y hasta 20 por sentido, dentro de un presupuesto de 1 MB, al reabrir). La biblioteca también alimenta directamente cualquiera de las dos pistas de Sonido secreto. El respaldo binario versionado incluye los originales referenciados, metadatos y portada sin sustituir proyectos existentes.
+- Los perfiles de voz aplican filtros, compresión, puerta de ruido y normalización básicos. No equivalen al aislamiento de voces por IA; ninguna transcripción automática se promete en esta etapa.
+- Pendientes: pruebas con micrófonos físicos/Android/iOS y proyectos largos, compresión avanzada/restauración espectral, formatos de salida adicionales, transcripción automática local y sincronización selectiva opcional. El almacenamiento y la memoria dependen del dispositivo.

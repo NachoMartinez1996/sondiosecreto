@@ -26,3 +26,8 @@
 
 ## 2.1.0
 - Restauración RNNoise local con comparación y original inmutable; transcripción Whisper tiny con descarga optativa, trabajador independiente, intervalos y SRT; síntesis parametrizable de efectos no musicales; respaldo Firebase selectivo sin subidas automáticas, configuración propia y reglas privadas incluidas. Consultar RNNOISE.md, TRANSCRIPCION.md y CLOUD-SETUP.md. Pruebas en dispositivos físicos y configuración Firebase real pendientes; ningún proveedor obligatorio.
+
+## 2.1.5 — Recuperación local
+- Borradores de texto y edición registrados al modificar, punto anterior guardado transaccionalmente, copia recuperada con identidad nueva y detección de escrituras concurrentes. Exportación disponible aun con fallo de guardado de metadatos.
+- Fragmentos de tomas guardados localmente durante grabación; finalización elimina únicamente sus fragmentos tras guardar el original en la misma transacción. Los fragmentos interrumpidos pueden ser incompletos.
+- Respaldo v2 con SHA-256, compatibilidad de lectura v1, exportación de biblioteca con originales no asignados, estado persistencia y fecha de preparación (no descarga confirmada). Sonido secreto conserva su formato y respaldo anterior separado. Sin cambios de Firebase.

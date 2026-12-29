@@ -1,4 +1,4 @@
-# Resonancia · 2.1.3
+# Resonancia · 2.1.5
 
 Estudio de grabación, edición y producción local de audio y podcasts, con Sonido secreto como laboratorio de magia acústica independiente.
 
@@ -15,3 +15,5 @@ Estudio de grabación, edición y producción local de audio y podcasts, con Son
 - Los modelos se descargan solamente bajo petición; disponibilidad offline sujeta a que el navegador conserve sus cachés. La nube requiere conexión. El resto de las funciones siguen locales sin suscripciones. Conviene guardar copias locales.
 
 Pruebas: `python tools/check_pwa.py .`, `node tests/audio.mjs`, `node tests/studio-audio.mjs`, `node tests/studio-store.mjs`, `node tests/studio-restore.mjs`, `node tests/studio-asr.mjs`, `node tests/studio-cloud.mjs`, `node tests/latest.cjs`, `python tests/browser.py` (Chromium). Pruebas reales con descarga inicial: `python tests/restore-browser.py` y `python tests/asr-browser.py` (voz sintética de referencia licenciada).
+
+- En Proyecto → Recuperación, las ediciones pendientes y el punto anterior guardado se pueden abrir como proyecto nuevo; los originales no se reemplazan. Si una toma se interrumpe, se pueden descargar los fragmentos ya confirmados o guardar una copia en la biblioteca; no se garantiza que sean reproducibles ni que incluyan los últimos segundos. La copia completa local incluye el proyecto activo y toda la biblioteca (no todos los demás proyectos). Los respaldos v2 verifican SHA-256 de metadatos y archivos, y los v1 siguen siendo importables sin esa verificación. Sonido secreto mantiene su archivo separado y permite descargar la versión anterior del borrador. Ningún respaldo se considera descargado únicamente por preparar el archivo. El navegador puede eliminar datos locales: conservá copias externas.

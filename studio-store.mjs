@@ -1,5 +1,5 @@
 // Resonancia: independent local project and immutable original-asset store.
-const DB_NAME='resonancia-studio-v1', DB_VERSION=1;
+const DB_NAME='resonancia-studio-v1', DB_VERSION=2;
 const MAGIC='RESONA1\n', MAX_HEADER=8*1024*1024, MAX_TOTAL=512*1024*1024;
 const MAX_AUDIO=256*1024*1024, MAX_IMAGE=16*1024*1024;
 const MAX_TIME=24*60*60, MAX_STRING=500000;
@@ -119,6 +119,8 @@ function openDB(){
       const db=req.result;
       if(!db.objectStoreNames.contains('projects'))db.createObjectStore('projects',{keyPath:'id'});
       if(!db.objectStoreNames.contains('assets'))db.createObjectStore('assets',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('previous'))db.createObjectStore('previous',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('takeChunks'))db.createObjectStore('takeChunks',{keyPath:['takeId','seq']});
     };
     let blocked=false;
     req.onblocked=()=>{blocked=true;reject(new Error('Cerrá otras pestañas de Resonancia para habilitar la biblioteca.'));};
@@ -157,29 +159,98 @@ export async function listProjects(){
   return all.sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 export async function getProject(projectId){id(projectId,'proyecto');return (await withTx(['projects'],'readonly',tx=>reqValue(tx.objectStore('projects').get(projectId))))??null;}
-export async function saveProject(project){
-  validateProject(project);const saved={...clone(project),updatedAt:new Date().toISOString()};
-  await withTx(['projects'],'readwrite',tx=>reqValue(tx.objectStore('projects').put(saved)));
+export function projectVersion(p){return p?.storageRevision??p?.updatedAt??null;}
+export async function verifyProjectAssets(project){
+  validateProject(project);const refs=assetRefs(project);
+  return withTx(['assets'],'readonly',async tx=>{
+    const values=await Promise.all([...refs.keys()].map(key=>reqValue(tx.objectStore('assets').get(key))));
+    for(const [index,kind] of [...refs.values()].entries()){
+      const a=values[index];if(!a||a.kind!==kind)fail('Falta un original del proyecto. Recuperá una copia con sus archivos.');
+      checkBlob(a.blob,kind);
+    }
+    return project;
+  });
+}
+export async function saveProject(project,{expectedVersion}={}){
+  validateProject(project);const saved={...clone(project),updatedAt:new Date().toISOString(),storageRevision:uid()};
+  await withTx(['projects','previous','assets'],'readwrite',async tx=>{
+    const current=await reqValue(tx.objectStore('projects').get(saved.id));
+    if(expectedVersion!==undefined&&projectVersion(current)!==expectedVersion)fail('Este proyecto cambió en otra pestaña. Conservá tu borrador desde Recuperación o exportá una copia.');
+    if(current){
+      // Never overwrite a malformed original on an ordinary autosave.
+      validateProject(current);
+    }
+    const refs=assetRefs(saved), originals=await Promise.all([...refs.keys()].map(key=>reqValue(tx.objectStore('assets').get(key))));
+    for(const [index,kind] of [...refs.values()].entries()){
+      const a=originals[index];if(!a||a.kind!==kind)fail('Falta un original; el proyecto anterior se conservó.');
+      checkBlob(a.blob,kind);
+    }
+    // Previous metadata and current metadata commit atomically. Originals remain immutable.
+    if(current)await reqValue(tx.objectStore('previous').put(current));
+    await reqValue(tx.objectStore('projects').put(saved));
+  });
   return saved;
 }
+export async function listPrevious(){
+  return withTx(['previous'],'readonly',tx=>reqValue(tx.objectStore('previous').getAll()));
+}
 export async function deleteProject(projectId){
-  id(projectId,'proyecto');await withTx(['projects'],'readwrite',tx=>reqValue(tx.objectStore('projects').delete(projectId)));
+  id(projectId,'proyecto');await withTx(['projects','previous'],'readwrite',async tx=>{
+    await reqValue(tx.objectStore('projects').delete(projectId));
+    await reqValue(tx.objectStore('previous').delete(projectId));
+  });
+}
+export async function recoverProject(project){
+  await verifyProjectAssets(project);
+  const copy=clone(project),oldId=copy.id,newId=uid();
+  function visit(p){
+    if(!p||typeof p!=='object')return;
+    if(p.id===oldId&&Array.isArray(p.tracks)&&p.podcast)p.id=newId;
+    for(const v of Object.values(p))if(v&&typeof v==='object')visit(v);
+  }
+  visit(copy);copy.title=(copy.title.slice(0,280)+' (recuperado)').slice(0,300);
+  return saveProject(copy,{expectedVersion:null});
 }
 export async function listAssets(){
   const all=await withTx(['assets'],'readonly',tx=>reqValue(tx.objectStore('assets').getAll()));
   return all.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 export async function getAsset(assetId){id(assetId,'original');return (await withTx(['assets'],'readonly',tx=>reqValue(tx.objectStore('assets').get(assetId))))??null;}
-export async function putAsset(blob,{name=blob?.name||'Sin título',kind='audio',duration=0}={}){
+export async function appendTakeChunk({takeId,seq,name,type,blob}){
+  id(takeId,'toma');num(seq,'fragmento',0,1000000);text(name,'nombre',500);text(type,'tipo',300);checkBlob(blob,'audio');
+  await withTx(['takeChunks'],'readwrite',tx=>reqValue(tx.objectStore('takeChunks').add({takeId,seq,name,type,blob,createdAt:new Date().toISOString()})));
+}
+export async function listInterruptedTakes(){
+  const chunks=await withTx(['takeChunks'],'readonly',tx=>reqValue(tx.objectStore('takeChunks').getAll()));
+  const grouped=new Map();
+  for(const c of chunks){
+    if(!grouped.has(c.takeId))grouped.set(c.takeId,[]);
+    grouped.get(c.takeId).push(c);
+  }
+  return [...grouped.entries()].map(([takeId,parts])=>{
+    parts.sort((a,b)=>a.seq-b.seq);const first=parts[0],last=parts.at(-1);
+    return {takeId,name:first.name,type:first.type,at:last.createdAt,blob:new Blob(parts.map(c=>c.blob),{type:first.type}),completeSequence:parts.every((x,i)=>x.seq===i)};
+  });
+}
+export async function putAsset(blob,{name=blob?.name||'Sin título',kind='audio',duration=0,finishedTake=null}={}){
   const info={id:uid(),name,kind,duration,blob,createdAt:new Date().toISOString()};
   validateAssetInfo(info);checkBlob(blob,kind);
-  await withTx(['assets'],'readwrite',tx=>reqValue(tx.objectStore('assets').add(info)));
+  await withTx(finishedTake?['assets','takeChunks']:['assets'],'readwrite',async tx=>{
+    await reqValue(tx.objectStore('assets').add(info));
+    if(finishedTake){
+      id(finishedTake,'toma');
+      await reqValue(tx.objectStore('takeChunks').delete(IDBKeyRange.bound([finishedTake,0],[finishedTake,1000000])));
+    }
+  });
   return info;
 }
 // Binary container: 8 magic bytes, 4-byte BE manifest length, UTF-8 manifest, then original blobs.
 // The Blob constructor retains binary parts rather than allocating giant base64 strings.
-export async function encodeBackup(project,assets){
+async function digest(data){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+const jsonBytes=value=>new TextEncoder().encode(JSON.stringify(value));
+export async function encodeBackup(project,assets,{includeLibrary=false}={}){
   validateProject(project);const snapshot=clone(project),refs=assetRefs(snapshot);
+  if(includeLibrary)for(const a of assets){validateAssetInfo(a);if(!refs.has(a.id))refs.set(a.id,a.kind);}
   if(refs.size>10000)fail('Demasiados originales referenciados.');
   const index=new Map(assets.map(a=>[a.id,a])),entries=[],parts=[];
   let total=0;
@@ -188,10 +259,11 @@ export async function encodeBackup(project,assets){
     validateAssetInfo(asset);if(asset.kind!==kind)fail('Tipo de original incompatible.');checkBlob(asset.blob,kind);
     const {id:aid,name,duration,createdAt,blob}=asset;
     total+=blob.size;if(total>MAX_TOTAL)fail('El respaldo supera 512 MiB.');
-    entries.push({id:aid,name,kind,duration,createdAt:typeof createdAt==='string'?createdAt:new Date().toISOString(),type:blob.type,size:blob.size});
+    entries.push({id:aid,name,kind,duration,createdAt:typeof createdAt==='string'?createdAt:new Date().toISOString(),type:blob.type,size:blob.size,sha256:await digest(await blob.arrayBuffer())});
     parts.push(blob);
   }
-  const manifest=new TextEncoder().encode(JSON.stringify({format:'resonancia',version:1,project:snapshot,assets:entries}));
+  const body={format:'resonancia',version:2,scope:includeLibrary?'library':'project',createdAt:new Date().toISOString(),project:snapshot,assets:entries};
+  const manifest=jsonBytes({...body,sha256:await digest(jsonBytes(body))});
   if(manifest.length>MAX_HEADER||total+manifest.length+12>MAX_TOTAL)fail('El respaldo es demasiado grande.');
   const length=new Uint8Array(4);new DataView(length.buffer).setUint32(0,manifest.length);
   return new Blob([MAGIC,length,manifest,...parts],{type:'application/octet-stream'});
@@ -202,6 +274,9 @@ export async function makeBackup(project){
   if(assets.some(a=>!a))fail('Falta un audio o portada original; no se creó un respaldo incompleto.');
   return encodeBackup(snapshot,assets);
 }
+export async function makeLibraryBackup(project){
+  const assets=await listAssets();return encodeBackup(project,assets,{includeLibrary:true});
+}
 export async function decodeBackup(blob){
   if(!(blob instanceof Blob)||blob.size<12||blob.size>MAX_TOTAL)fail('Archivo de respaldo inválido o demasiado grande.');
   const magic=await blob.slice(0,8).text();if(magic!==MAGIC)fail('No es un respaldo de Resonancia.');
@@ -209,21 +284,26 @@ export async function decodeBackup(blob){
   if(!length||length>MAX_HEADER||12+length>blob.size)fail('Cabecera de respaldo inválida.');
   let manifest;try{manifest=JSON.parse(await blob.slice(12,12+length).text());}catch{fail('Manifiesto de respaldo inválido.');}
   record(manifest,'respaldo');
-  if(manifest.format!=='resonancia'||manifest.version!==1||!Array.isArray(manifest.assets)||manifest.assets.length>10000)fail('Formato de respaldo no admitido.');
+  if(manifest.format!=='resonancia'||![1,2].includes(manifest.version)||!Array.isArray(manifest.assets)||manifest.assets.length>10000)fail('Formato de respaldo no admitido.');
+  if(manifest.version===2){
+    const {sha256,...body}=manifest;
+    if(!['project','library'].includes(manifest.scope)||!Number.isFinite(Date.parse(manifest.createdAt))||sha256!==await digest(jsonBytes(body)))fail('Integridad de metadatos del respaldo incorrecta.');
+  }
   const project=manifest.project;
   validateProject(project);const refs=assetRefs(project),seen=new Set(),assets=[];
   let offset=12+length;
   for(const info of manifest.assets){
     validateAssetInfo(info);
-    if(seen.has(info.id)||refs.get(info.id)!==info.kind)fail('Original repetido o no referenciado.');
+    if(seen.has(info.id)||(refs.has(info.id)?refs.get(info.id)!==info.kind:manifest.version!==2||manifest.scope!=='library'))fail('Original repetido o no referenciado.');
     seen.add(info.id);
     if(!Number.isSafeInteger(info.size)||info.size<=0||info.size>blobLimit(info.kind)||offset+info.size>blob.size)fail('Tamaño de original inválido.');
     text(info.type,'tipo MIME',300);
     const original=blob.slice(offset,offset+info.size,info.type);checkBlob(original,info.kind);offset+=info.size;
+    if(manifest.version===2&&info.sha256!==await digest(await original.arrayBuffer()))fail('Integridad de un original incorrecta.');
     assets.push({id:info.id,name:info.name,kind:info.kind,duration:info.duration,createdAt:typeof info.createdAt==='string'&&Number.isFinite(Date.parse(info.createdAt))?info.createdAt:new Date().toISOString(),blob:original});
   }
-  if(offset!==blob.size||seen.size!==refs.size)fail('Los originales del respaldo no coinciden con el proyecto.');
-  return {project,assets};
+  if(offset!==blob.size||[...refs.keys()].some(key=>!seen.has(key)))fail('Los originales del respaldo no coinciden con el proyecto.');
+  return {project,assets,verified:manifest.version===2};
 }
 export async function restoreBackup(blob){
   const decoded=await decodeBackup(blob),project=clone(decoded.project),ids=new Map();

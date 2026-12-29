@@ -1,1 +1,1 @@
-{"version":"2.1.4","notes":"Elimina el acceso redundante a Estudio dentro del propio estudio."}
+{"version": "2.1.5", "notes": "Protege los borradores de edición y grabación, conserva la versión anterior, verifica la integridad de los respaldos y corrige las pruebas de versión."}

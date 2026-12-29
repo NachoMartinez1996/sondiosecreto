@@ -1,14 +1,16 @@
 from pathlib import Path
+import json,os
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
 from functools import partial
 from playwright.sync_api import sync_playwright,expect
 root=Path(__file__).resolve().parents[1]
+release=json.loads((root/'pwa-release.json').read_text())['version']
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)))
 Thread(target=server.serve_forever,daemon=True).start()
 try:
  with sync_playwright() as p:
-  browser=p.chromium.launch(args=['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
+  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
   c=browser.new_context(viewport={'width':320,'height':640},permissions=['clipboard-read','clipboard-write','microphone'])
   page=c.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto(f'http://127.0.0.1:{server.server_port}/sonido-secreto.html');page.wait_for_function('!!navigator.serviceWorker.controller')
@@ -55,7 +57,7 @@ try:
   expect(page.locator('#connection')).to_contain_text('Sin conexión')
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   assert page.locator('#pwa-dock').evaluate("e=>getComputedStyle(e).position==='fixed'")
-  expect(page.locator('#version')).to_contain_text('2.1.3')
+  expect(page.locator('#version')).to_have_text('Versión '+release)
   def view(name):
    if page.locator('#studio-section-select').is_visible():
     page.locator('#studio-section-select').select_option(name)

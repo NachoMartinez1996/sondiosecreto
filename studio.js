@@ -5,11 +5,69 @@ import {mountTranscription} from './studio-transcription.mjs';
 import {installCloud} from './studio-cloud.mjs';
 import {renderMix,encodeWav,findSilences,waveform,PRESETS,createEffect,EFFECTS} from './studio-audio.mjs';
 import {confirmAction} from './components/dialogs.js';
-import {uid,newProject,listProjects,saveProject,getProject,deleteProject,listAssets,putAsset,getAsset,makeBackup,restoreBackup} from './studio-store.mjs';
+import {uid,newProject,listProjects,saveProject,getProject,deleteProject,listAssets,putAsset,getAsset,makeBackup,makeLibraryBackup,restoreBackup,projectVersion,verifyProjectAssets,listPrevious,recoverProject,validateProject,decodeBackup,appendTakeChunk,listInterruptedTakes} from './studio-store.mjs';
 const $=id=>document.getElementById('studio-'+id), clone=x=>JSON.parse(JSON.stringify(x)), num=(el,f=0)=>Number.isFinite(Number(el.value))?Number(el.value):f, cap=(v,min,max)=>Math.min(max,Math.max(min,v)), sec=v=>Math.round(v*100)/100, fmt=t=>{const v=Math.max(0,Math.floor(t||0));return Math.floor(v/60)+':'+String(v%60).padStart(2,'0')}, duration=p=>Math.max(0,...p.tracks.flatMap(t=>t.clips.map(c=>c.start+c.duration)));
 const makeTrack=(name='Pista de audio')=>({id:uid(),name,gain:1,pan:0,muted:false,solo:false,clips:[]});
 let asrPanel=null,advancedOwner=null, project=null,selected=null,assets=[],sources=new Map(),ctx,undo=[],redo=[],saveTimer,saveChain=Promise.resolve(),revision=0,savedRevision=0,busy=0,lastSaveError=null,rec=null,silences=[],coverUrl,playerUrls=new Map(),promptFrame=0;
 const maxSeconds=1080, activeKey='resonancia-active-project-v1';
+const journalPrefix='resonancia-draft-v2:', journalSession=uid(), backupKey='resonancia-backup-prepared-v2';
+let dbVersion=null,journalFailed=false;
+function journalKey(){return journalPrefix+project.id+':'+journalSession;}
+function stageDraft(){
+ try{
+   const record={project:withHistory(),revision,at:new Date().toISOString()};
+   validateProject(record.project);
+   localStorage.setItem(journalKey(),JSON.stringify(record));journalFailed=false;
+ }catch{journalFailed=true;}
+}
+function clearDraft(key,captured){
+ try{const v=JSON.parse(localStorage.getItem(key)||'null');if(v?.revision===captured)localStorage.removeItem(key);}catch{}
+}
+async function storageStatus(){
+ let persistent;
+ try{persistent=await navigator.storage?.persisted?.()}catch{}
+ $('storage-state').textContent=persistent===true?'Almacenamiento persistente concedido por el navegador.':persistent===false?'Almacenamiento no persistente: el navegador podría liberar datos.':'No se pudo confirmar la protección del navegador.';
+ try{const at=localStorage.getItem(backupKey);$('backup-state').textContent=at?'Último respaldo preparado y verificado: '+new Date(at).toLocaleString('es-AR')+'. Comprobá que lo descargaste.':'Todavía no hay fecha de respaldo preparado en esta versión.';}catch{}
+}
+async function listRecovery(){
+ const target=$('recovery-list');target.replaceChildren();let damaged=0,count=0;
+ function show(p,at,label){
+   try{validateProject(p);}catch{damaged++;return;}
+   const div=el('div','','library-item');
+   div.append(el('strong',p.title+' · '+label+' · '+new Date(at||p.updatedAt).toLocaleString('es-AR')),
+     button('Recuperar como copia',enqueue(async()=>{
+       if(!await confirmAction('Se abrirá una copia independiente. No se reemplazará el proyecto original.',{accept:'Recuperar copia'}))return;
+       // Do not discard the unsaved active draft or another tab’s draft.
+       if(project&&savedRevision!==revision){stageDraft();if(journalFailed)throw Error('Exportá el borrador activo antes de recuperar otra copia.');}
+       await saveChain.catch(()=>{});clearTimeout(saveTimer);
+       const restored=await recoverProject(p);await load(restored);notice('Borrador recuperado como copia independiente. El original se conservó.');
+     })),
+     button('Exportar copia',enqueue(async()=>download(await makeBackup(p),filename(p.title)+'-recuperacion.resonancia'))),
+     button('Exportar metadatos',()=>download(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}),filename(p.title)+'-metadatos.json')));
+   target.append(div);count++;
+ }
+ try{
+   const keys=Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).filter(k=>k?.startsWith(journalPrefix));
+   for(const key of keys){try{const r=JSON.parse(localStorage.getItem(key));show(r.project,r.at,'borrador de edición');}catch{damaged++;}}
+ }catch{damaged++;}
+ try{for(const p of await listPrevious())show(p,p.updatedAt,'versión anterior guardada');}catch{damaged++;}
+ try{for(const take of await listInterruptedTakes()){
+   if(rec?.takeId===take.takeId)continue;
+   const div=el('div','','library-item');
+   div.append(el('strong',take.name+' · toma interrumpida · '+new Date(take.at).toLocaleString('es-AR')),el('p','Solo se recuperan los fragmentos efectivamente guardados; la toma puede estar incompleta o no ser reproducible.','quiet'),
+     button('Descargar fragmentos de la toma',()=>download(take.blob,take.name)),
+     button('Guardar copia en la biblioteca',enqueue(async()=>{
+       if(!await confirmAction('Guardar los fragmentos como un original nuevo. Pueden estar incompletos; el borrador de la grabación se conservará.',{accept:'Guardar copia'}))return;
+       let length=0;try{const src=await decode(take.blob);length=src.length/src.sampleRate}catch{}
+       const a=await putAsset(take.blob,{name:'Recuperación · '+take.name,kind:'audio',duration:length});
+       assets.push(a);renderLibrary();notice('Fragmentos guardados como original independiente.');
+     })));
+   target.append(div);count++;
+ }}catch{damaged++;}
+ if(!count)target.append(el('p','No hay copias de recuperación disponibles en este dispositivo.','quiet'));
+ if(damaged)target.append(el('p','Hay registros que no se pudieron leer. Se conservaron sin modificaciones.','quiet'));
+}
+
 function notice(msg){$('status').textContent=msg}
 function saved(msg){$('saved').textContent=msg}
 function error(e){notice(e?.message||String(e));console.error(e)}
@@ -24,21 +82,27 @@ function setLastProject(){try{localStorage.setItem(activeKey,project.id)}catch{}
 function snapshot(){const copy=clone(project);delete copy.history;return copy}
 function withHistory(){const copy=snapshot();const history={undo:[],redo:[]};let size=0;for(const [key,items] of [['undo',undo],['redo',redo]]){for(const q of items.slice(-20).reverse()){const n=JSON.stringify(q).length;if(size+n>1000000)break;size+=n;history[key].unshift(q);}}copy.history=history;return copy}
 function change(mut,{rerender=true}={}){if(!project)return;undo.push(snapshot());if(undo.length>50)undo.shift();redo=[];mut(project);project.updatedAt=new Date().toISOString();silences=[];stopMix();queueSave();if(rerender)render();else updateHistory()}
-function queueSave(){revision++;saved('Guardando…');clearTimeout(saveTimer);saveTimer=setTimeout(()=>{flush().catch(error)},300)}
-async function flush(){clearTimeout(saveTimer);if(!project)return;const captured=revision,copy=withHistory();
+function queueSave(){revision++;stageDraft();saved(journalFailed?'Guardando… (copia de emergencia no disponible)':'Guardando…');clearTimeout(saveTimer);saveTimer=setTimeout(()=>{flush().catch(error)},300)}
+async function flush(){clearTimeout(saveTimer);if(!project)return;const captured=revision,copy=withHistory(),key=journalKey();
  if(savedRevision===captured&&!lastSaveError)return saveChain;
- saveChain=saveChain.catch(()=>{}).then(async()=>{try{await saveProject(copy);savedRevision=Math.max(savedRevision,captured);lastSaveError=null;if(revision===captured)saved('Guardado local');setLastProject()}catch(err){lastSaveError=err;saved('No guardado');throw err}});
+ saveChain=saveChain.catch(()=>{}).then(async()=>{try{
+   // A second flush of the same revision must not replace the previous checkpoint.
+   if(savedRevision>=captured&&!lastSaveError)return;
+   const stored=await saveProject(copy,{expectedVersion:dbVersion});dbVersion=projectVersion(stored);
+   savedRevision=Math.max(savedRevision,captured);lastSaveError=null;clearDraft(key,captured);
+   if(revision===captured)saved('Guardado local');setLastProject();
+ }catch(err){lastSaveError=err;saved(journalFailed?'No guardado · exportá ahora':'No guardado · borrador de emergencia');throw err}});
  return saveChain;
 }
 window.resonanciaBeforeUpdate=async()=>{if(rec||busy)return false;try{await flush();return !lastSaveError}catch{return false}};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&project&&savedRevision!==revision)flush().catch(()=>{})});window.addEventListener('pagehide',()=>{if(project&&savedRevision!==revision)flush().catch(()=>{})});window.addEventListener('beforeunload',e=>{if(rec||savedRevision!==revision||busy||lastSaveError){e.preventDefault();e.returnValue=''}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(project&&savedRevision!==revision)flush().catch(()=>{});if(rec?.r.state==='recording')try{rec.r.requestData()}catch{}}});window.addEventListener('pagehide',()=>{if(project&&savedRevision!==revision)flush().catch(()=>{})});window.addEventListener('beforeunload',e=>{if(rec||savedRevision!==revision||busy||lastSaveError){e.preventDefault();e.returnValue=''}})
 function audioContext(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();return ctx}
 async function decode(blob){if(blob.size>256*1024*1024)throw Error('El archivo supera 256 MiB.');try{return await audioContext().decodeAudioData(await blob.arrayBuffer())}catch{throw Error('El navegador no pudo leer este formato de audio. Probá WAV, MP3, OGG o WebM.')}}
 async function getSource(id){if(sources.has(id))return sources.get(id);const a=await getAsset(id);if(!a?.blob)throw Error('Falta un archivo fuente en la biblioteca. Restaurá un respaldo que incluya los originales.');const source=await decode(a.blob);sources.set(id,source);return source}
 function activeTrack(){return project.tracks.find(t=>t.id===$('target').value)||project.tracks[0]}
 function activeClip(){if(!selected)return {};const track=project.tracks.find(t=>t.id===selected.trackId);return {track,clip:track?.clips.find(c=>c.id===selected.clipId)}}
 function ensureTracks(){if(!project.tracks.length)project.tracks.push(makeTrack('Pista 1'));project.podcast=project.podcast||{}}
-async function load(p){asrPanel?.reset();transcriptSource=null;project=p;ensureTracks();undo=Array.isArray(p.history?.undo)?p.history.undo.slice(-20).filter(x=>x?.id===p.id&&Array.isArray(x.tracks)):[];redo=Array.isArray(p.history?.redo)?p.history.redo.slice(-20).filter(x=>x?.id===p.id&&Array.isArray(x.tracks)):[];delete project.history;selected=null;silences=[];revision++;savedRevision=revision;lastSaveError=null;setLastProject();await reloadLists();render();saved('Guardado local')}
+async function load(p){await verifyProjectAssets(p);dbVersion=projectVersion(p);asrPanel?.reset();transcriptSource=null;project=p;ensureTracks();undo=Array.isArray(p.history?.undo)?p.history.undo.slice(-20).filter(x=>x?.id===p.id&&Array.isArray(x.tracks)):[];redo=Array.isArray(p.history?.redo)?p.history.redo.slice(-20).filter(x=>x?.id===p.id&&Array.isArray(x.tracks)):[];delete project.history;selected=null;silences=[];revision++;savedRevision=revision;lastSaveError=null;setLastProject();await reloadLists();render();saved('Guardado local');void storageStatus();if($('recovery').open)void listRecovery()}
 async function reloadLists(){assets=await listAssets();const items=await listProjects();const select=$('project-list');select.replaceChildren(...items.map(p=>opt(p.id,p.title)));if(!items.some(p=>p.id===project.id))select.append(opt(project.id,project.title));select.value=project.id;renderLibrary()}
 function opt(value,label){const o=document.createElement('option');o.value=value;o.textContent=label;return o}
 function el(tag,text='',cls=''){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
@@ -63,14 +127,17 @@ async function updateClip(id,value){const {clip:c}=activeClip();if(!c)return;con
 function edits(c,start,end){return {...clone(c),id:uid(),start:c.start+start,offset:c.offset+start,duration:end-start,fadeIn:start===0?Math.min(c.fadeIn,end-start):0,fadeOut:Math.abs(end-c.duration)<.001?Math.min(c.fadeOut,end-start):0}}
 async function mix(bypassEffects=false,p=project){const snapshot=clone(p),ids=new Set(snapshot.tracks.flatMap(t=>t.clips.map(c=>c.assetId)));if(!ids.size)throw Error('Agregá por lo menos un fragmento.');const m=new Map();for(const id of ids)m.set(id,await getSource(id));const result=renderMix(snapshot,m,{bypassEffects});if(!result.duration)throw Error('No hay clips audibles en la mezcla. Revisá silencio y solo.');return result}
 async function prepare(bypass=false){$('mix-info').textContent='Procesando localmente…';await new Promise(r=>setTimeout(r,20));const result=await mix(bypass);player('mix-player',encodeWav(result));$('mix-info').textContent=(bypass?'Sin efectos de restauración':'Mezcla procesada')+' · '+fmt(result.duration)+' · WAV estéreo';}
-async function recStart(){if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('El navegador no permite grabar audio. Podés importar una grabación.');const t=activeTrack(),stream=await navigator.mediaDevices.getUserMedia({audio:true});let r;try{r=new MediaRecorder(stream)}catch(e){stream.getTracks().forEach(x=>x.stop());throw e}const chunks=[],state={r,t,stream,chunks,start:performance.now(),elapsed:0,pausedAt:0,frame:0};rec=state;r.addEventListener('dataavailable',e=>{if(e.data.size)chunks.push(e.data)});r.addEventListener('error',e=>{error(e.error||Error('Falló la grabación'));if(r.state!=='inactive')r.stop()});r.addEventListener('stop',async()=>{busy++;try{const blob=new File(chunks,'Toma '+new Date().toISOString().replace(/[:.]/g,'-')+(r.mimeType.includes('mp4')?'.m4a':r.mimeType.includes('ogg')?'.ogg':'.webm'),{type:r.mimeType||'audio/webm'});if(!blob.size)throw Error('La toma quedó vacía.');let decoded=null,decodeError=null;try{decoded=await decode(blob)}catch(error){decodeError=error}const length=decoded?decoded.length/decoded.sampleRate:0;let asset;
-try{asset=await putAsset(blob,{name:blob.name,kind:'audio',duration:length})}catch(error){download(blob,blob.name);notice('No se pudo guardar la toma en la biblioteca. Se preparó el archivo original para descargar: '+error.message);return;}
+async function recStart(){if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('El navegador no permite grabar audio. Podés importar una grabación.');const t=activeTrack(),stream=await navigator.mediaDevices.getUserMedia({audio:true});let r;try{r=new MediaRecorder(stream)}catch(e){stream.getTracks().forEach(x=>x.stop());throw e}const chunks=[],state={r,t,stream,chunks,start:performance.now(),elapsed:0,pausedAt:0,frame:0,takeId:uid(),chunkChain:Promise.resolve(),name:'Toma '+new Date().toISOString().replace(/[:.]/g,'-')+(r.mimeType.includes('mp4')?'.m4a':r.mimeType.includes('ogg')?'.ogg':'.webm')};rec=state;r.addEventListener('dataavailable',e=>{if(e.data.size){
+ const seq=chunks.length;chunks.push(e.data);
+ state.chunkChain=state.chunkChain.then(()=>appendTakeChunk({takeId:state.takeId,seq,name:state.name,type:r.mimeType||'audio/webm',blob:e.data})).catch(()=>{if(!state.chunkError){state.chunkError=true;notice('No se pudieron guardar los fragmentos de emergencia de la toma. Finalizala para guardar o descargar el original.');}});
+ }});r.addEventListener('error',e=>{error(e.error||Error('Falló la grabación'));if(r.state!=='inactive')r.stop()});r.addEventListener('stop',async()=>{busy++;try{await state.chunkChain;const blob=new File(chunks,state.name,{type:r.mimeType||'audio/webm'});if(!blob.size)throw Error('La toma quedó vacía.');let decoded=null,decodeError=null;try{decoded=await decode(blob)}catch(error){decodeError=error}const length=decoded?decoded.length/decoded.sampleRate:0;let asset;
+try{asset=await putAsset(blob,{name:blob.name,kind:'audio',duration:length,finishedTake:state.takeId})}catch(error){download(blob,blob.name);notice('No se pudo guardar la toma en la biblioteca. Se preparó el archivo original para descargar: '+error.message);return;}
 assets.push(asset);renderLibrary();
 if(decodeError){notice('La toma original quedó guardada. El navegador no pudo decodificarla para editar; podés descargar el original desde la biblioteca.');return;}
 sources.set(asset.id,decoded);
 if(!project.tracks.includes(state.t)){notice('Toma original guardada en la biblioteca; la pista de destino ya no existe.');return;}
 try{addClip(asset,state.t);notice('Toma guardada en el proyecto y la biblioteca.')}catch(error){notice('La toma original quedó guardada en la biblioteca, pero no se pudo añadir: '+error.message)}}catch(e){error(e)}finally{state.stream.getTracks().forEach(x=>x.stop());state.node?.disconnect();cancelAnimationFrame(state.frame);rec=null;busy--;syncRec()}});
- try{const ac=audioContext();await ac.resume();state.node=ac.createMediaStreamSource(stream);state.analyser=ac.createAnalyser();state.analyser.fftSize=512;state.node.connect(state.analyser)}catch{}try{r.start(200)}catch(err){stream.getTracks().forEach(x=>x.stop());rec=null;syncRec();throw err}syncRec();tickRec(state)}
+ try{const ac=audioContext();await ac.resume();state.node=ac.createMediaStreamSource(stream);state.analyser=ac.createAnalyser();state.analyser.fftSize=512;state.node.connect(state.analyser)}catch{}try{r.start(1000)}catch(err){stream.getTracks().forEach(x=>x.stop());rec=null;syncRec();throw err}syncRec();tickRec(state)}
 function recToggle(){if(!rec)return;if(rec.r.state==='recording'){rec.r.pause();rec.pausedAt=performance.now();rec.elapsed+=rec.pausedAt-rec.start}else if(rec.r.state==='paused'){rec.r.resume();rec.start=performance.now()}syncRec()}
 function tickRec(st){if(rec!==st)return;const ms=st.elapsed+(st.r.state==='recording'?performance.now()-st.start:0);$('time').textContent=fmt(ms/1000);if(ms/1000>=maxSeconds&&st.r.state!=='inactive'){st.r.stop();return}if(st.analyser){const a=new Uint8Array(st.analyser.fftSize),c=$('live-wave'),g=c.getContext('2d');st.analyser.getByteTimeDomainData(a);g.clearRect(0,0,c.width,c.height);g.beginPath();g.strokeStyle='#529cb9';a.forEach((v,i)=>{const x=i*c.width/a.length,y=v*c.height/256;i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()}st.frame=requestAnimationFrame(()=>tickRec(st))}
 function syncRec(){const state=rec?.r.state;$('record').disabled=!!rec;$('pause').disabled=!rec||state==='inactive';$('stop').disabled=!rec||state==='inactive';$('pause').textContent=state==='paused'?'Continuar':'Pausar';$('rec-state').textContent=state==='paused'?'En pausa':state==='recording'?'Grabando…':rec?'Guardando toma…':'Sin grabar';$('live-wave').hidden=!rec;const shortcut=$('rec-link');shortcut.hidden=!rec;shortcut.textContent=(state==='paused'?'Toma en pausa':state==='recording'?'Grabando…':'Guardando toma…')+' · Ir a grabación';for(const id of ['new','delete','import-backup','project-list','target'])$(id).disabled=!!rec}
@@ -79,11 +146,25 @@ function promptText(){return ['intro','script','outro'].map(id=>project.podcast[
 let scrolling=false,lastFrame=0;
 function promptTick(t){if(!scrolling)return;const box=$('prompt-text');if(lastFrame)box.scrollTop+=Math.min(80,t-lastFrame)*num($('prompt-speed'),32)/1000;lastFrame=t;if(box.scrollTop+box.clientHeight>=box.scrollHeight-1){scrolling=false;$('prompt-go').textContent='Reproducir desplazamiento';return}promptFrame=requestAnimationFrame(promptTick)}
 function stopPrompt(){scrolling=false;cancelAnimationFrame(promptFrame);$('prompt-go').textContent='Reproducir desplazamiento'}
-on('project-list','change',enqueue(async()=>{await flush();const p=await getProject($('project-list').value);if(p)await load(p)}));
-on('new','click',enqueue(async()=>{await flush();const p=newProject('Nuevo proyecto');if(!p.tracks?.length)p.tracks=[makeTrack('Pista 1')];await saveProject(p);await load(p)}));
-on('title','change',()=>{change(p=>p.title=$('title').value.trim()||'Sin título');const o=[...$('project-list').options].find(x=>x.value===project.id);if(o)o.textContent=project.title});
-on('save','click',enqueue(async()=>{await flush();notice('Proyecto guardado en este dispositivo.')}));on('delete','click',enqueue(async()=>{if(!await confirmAction('¿Eliminar el proyecto? Los archivos originales quedan en la biblioteca.',{accept:'Eliminar proyecto',cancel:'Cancelar'}))return;await flush();await deleteProject(project.id);const list=await listProjects();const p=list.length?await getProject(list[0].id):newProject();await saveProject(p);await load(p);notice('Proyecto eliminado. Los originales se conservaron.')}));
-on('backup','click',enqueue(async()=>{await flush();download(await makeBackup(withHistory()),filename(project.title)+'.resonancia')}));on('import-backup','click',()=>$('backup-file').click());on('backup-file','change',enqueue(async()=>{const file=$('backup-file').files[0];$('backup-file').value='';if(!file)return;await flush();const p=await restoreBackup(file);await load(p);notice('Respaldo importado como proyecto independiente.')}));
+on('project-list','change',enqueue(async()=>{const id=$('project-list').value;try{await flush();const p=await getProject(id);if(!p)throw Error('No se encontró el proyecto.');await load(p)}catch(e){$('project-list').value=project.id;throw e}}));
+on('new','click',enqueue(async()=>{await flush();const p=newProject('Nuevo proyecto');if(!p.tracks?.length)p.tracks=[makeTrack('Pista 1')];await load(await saveProject(p))}));
+on('title','input',()=>{if(!project)return;const value=$('title').value.trim()||'Sin título';if(value===project.title)return;change(p=>p.title=value,{rerender:false});$('active-title').textContent=project.title;$('active-title').title=project.title;const o=[...$('project-list').options].find(x=>x.value===project.id);if(o)o.textContent=project.title});
+on('title','change',()=>{$('title').value=project.title});
+on('save','click',enqueue(async()=>{await flush();notice('Proyecto guardado en este dispositivo.')}));on('delete','click',enqueue(async()=>{if(!await confirmAction('¿Eliminar el proyecto? Los archivos originales quedan en la biblioteca.',{accept:'Eliminar proyecto',cancel:'Cancelar'}))return;await flush();await deleteProject(project.id);const list=await listProjects();const p=list.length?await getProject(list[0].id):await saveProject(newProject());await load(p);notice('Proyecto eliminado. Los originales se conservaron.')}));
+async function exportLocalBackup(all=false){
+ // An export must remain available even when IndexedDB cannot save the current metadata.
+ const snapshot=withHistory(),blob=await (all?makeLibraryBackup(snapshot):makeBackup(snapshot));
+ await decodeBackup(blob);download(blob,filename(snapshot.title)+(all?'-biblioteca':'')+'.resonancia');
+ try{localStorage.setItem(backupKey,new Date().toISOString())}catch{}
+ await storageStatus();notice('Respaldo comprobado y preparado para descargar. Confirmá que el archivo se guardó.');
+}
+on('backup','click',enqueue(()=>exportLocalBackup()));
+on('backup-library','click',enqueue(async()=>{if(await confirmAction('Incluirá el proyecto activo y todos los originales de la biblioteca local, incluso los no asignados. Las portadas y audios pueden ocupar mucho espacio.',{accept:'Exportar biblioteca'}))await exportLocalBackup(true)}));
+on('import-backup','click',()=>$('backup-file').click());
+on('backup-file','change',enqueue(async()=>{const file=$('backup-file').files[0];$('backup-file').value='';if(!file)return;await flush();const p=await restoreBackup(file);await load(p);notice('Respaldo importado como proyecto independiente.')}));
+on('recovery','toggle',()=>{if($('recovery').open)void listRecovery()});
+on('recovery-refresh','click',enqueue(listRecovery));
+on('storage-protect','click',enqueue(async()=>{try{if(navigator.storage?.persist)await navigator.storage.persist()}finally{await storageStatus()}}));
 on('import-audio','change',enqueue(async()=>{const files=[...$('import-audio').files];$('import-audio').value='';const t=activeTrack();for(const f of files)await importAudio(f,t);notice('Archivos importados y originales guardados.')}));
 on('lib-import','change',enqueue(async()=>{const files=[...$('lib-import').files];$('lib-import').value='';for(const f of files)await importAudio(f,null,false);notice('Archivos guardados en la biblioteca.')}));
 on('record','click',enqueue(recStart));on('pause','click',recToggle);on('stop','click',()=>{if(rec&&rec.r.state!=='inactive'){rec.r.stop();syncRec()}});
@@ -102,12 +183,24 @@ on('detect','click',enqueue(async()=>{const c=activeClip().clip;if(!c)return;con
 on('cut-silence','click',enqueue(async()=>{const {track:t,clip:c}=activeClip();if(!c||!silences.length)return;const kept=[];let cursor=0,removed=0;for(const interval of [...silences].sort((a,b)=>a.start-b.start)){if(interval.start>cursor+.001){const n=edits(c,cursor,interval.start);n.start-=removed;kept.push(n)}removed+=Math.max(0,interval.end-Math.max(cursor,interval.start));cursor=Math.max(cursor,interval.end)}if(c.duration-cursor>.001){const n=edits(c,cursor,c.duration);n.start-=removed;kept.push(n)}if(!kept.length&&!await confirmAction('Todo el clip fue detectado como silencio. ¿Quitar el fragmento?'))return;change(()=>{t.clips.splice(t.clips.indexOf(c),1,...kept);selected=kept.length?{trackId:t.id,clipId:kept[0].id}:null})}));
 on('preview','click',enqueue(()=>prepare(false)));on('bypass','click',enqueue(()=>prepare(true)));on('wav','click',enqueue(async()=>{await flush();const result=await mix();download(encodeWav(result),filename(project.title)+'.wav');notice('Mezcla WAV preparada.')}));
 $('effects').replaceChildren(...EFFECTS.map(e=>opt(e.id,e.name)));on('generate','click',enqueue(async()=>{const id=$('effects').value,s=createEffect(id),blob=encodeWav({sampleRate:s.sampleRate,channels:[s.getChannelData(0)]});const a=await putAsset(blob,{name:(EFFECTS.find(e=>e.id===id)?.name||id)+'.wav',kind:'audio',duration:s.length/s.sampleRate});assets.push(a);renderLibrary();notice('Efecto original creado. Podés escucharlo o agregarlo a una pista.')}));
-for(const e of $('podcast').querySelectorAll('[data-meta]'))e.addEventListener('change',()=>change(p=>p.podcast[e.dataset.meta]=e.value,{rerender:false}));
+for(const e of $('podcast').querySelectorAll('[data-meta]'))e.addEventListener('input',()=>{if(project&&project.podcast[e.dataset.meta]!==e.value)change(p=>p.podcast[e.dataset.meta]=e.value,{rerender:false})});
 on('cover','change',enqueue(async()=>{const f=$('cover').files[0];$('cover').value='';if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>15*1024*1024)throw Error('Elegí una portada PNG, JPEG o WebP menor a 15 MB.');const a=await putAsset(f,{name:f.name,kind:'image'});assets.push(a);change(p=>p.podcast.coverAssetId=a.id)}));
 on('export-meta','click',()=>{const data=project.podcast;const txt=['Resonancia · '+project.title,...['series','episode','description','intro','script','outro','credits','sources','transcript'].map(k=>({series:'Serie',episode:'Episodio',description:'Descripción',intro:'Introducción',script:'Guion',outro:'Despedida',credits:'Créditos',sources:'Fuentes',transcript:'Transcripción'}[k]+'\n'+(data[k]||'')))].join('\n\n');download(new Blob([txt],{type:'text/plain;charset=utf-8'}),filename(project.title)+'-ficha.txt')});
 on('export-cover','click',enqueue(async()=>{const id=project.podcast.coverAssetId;if(!id)throw Error('Agregá una portada primero.');const a=await getAsset(id);download(a.blob,a.name)}));
 on('teleprompter','click',()=>{$('prompt-text').textContent=promptText();$('prompt-text').scrollTop=0;$('prompt').showModal()});on('close-prompt','click',()=>$('prompt').close());on('prompt','close',stopPrompt);on('prompt-go','click',()=>{if(scrolling){stopPrompt();return}scrolling=true;lastFrame=0;$('prompt-go').textContent='Pausar desplazamiento';promptFrame=requestAnimationFrame(promptTick)});on('prompt-reset','click',()=>{$('prompt-text').scrollTop=0});on('prompt-record','click',enqueue(async()=>{if(rec){if(rec.r.state!=='inactive')rec.r.stop()}else await recStart()}));
-async function boot(){let p;try{const id=localStorage.getItem(activeKey);if(id)p=await getProject(id)}catch{}if(!p){const list=await listProjects();p=list.length?await getProject(list[0].id):newProject('Mi primer proyecto');ensureTracksFor(p);await saveProject(p)}await load(p);syncRec();notice('Listo para grabar o importar.')}
+async function boot(){
+ let preferred;try{preferred=localStorage.getItem(activeKey)}catch{}
+ const list=await listProjects();let p,unreadable=false;
+ const ordered=[...list].sort((a,b)=>Number(b.id===preferred)-Number(a.id===preferred));
+ for(const candidate of ordered){try{await verifyProjectAssets(candidate);p=candidate;break}catch{unreadable=true;}}
+ if(!p){p=await saveProject(newProject(unreadable||preferred?'Proyecto nuevo (recuperación)':'Mi primer proyecto'));}
+ await load(p);syncRec();
+ let draftFound=false;try{draftFound=Object.keys(localStorage).some(k=>k.startsWith(journalPrefix))}catch{}
+ try{draftFound=draftFound||(await listInterruptedTakes()).length>0}catch{}
+ if(unreadable||(preferred&&!list.some(x=>x.id===preferred))||draftFound){
+   $('recovery').open=true;await listRecovery();notice('Se detectaron borradores pendientes o datos que no se pudieron recuperar. Revisá Recuperación de borradores; no se reemplazó ningún archivo.');
+ }else notice('Listo para grabar o importar.');
+}
 function ensureTracksFor(p){if(!p.tracks?.length)p.tracks=[makeTrack('Pista 1')]}
 
 /* Herramientas opcionales: los modelos no se solicitan al abrir la aplicación. */

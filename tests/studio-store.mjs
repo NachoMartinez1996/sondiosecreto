@@ -31,3 +31,20 @@ const cyc={...p};cyc.history=[cyc];assert.throws(()=>validateProject(cyc),/invá
 assert.throws(()=>validateProject({...p,history:JSON.parse('{"__proto__":{}}')}),/Clave/);
 if(!globalThis.indexedDB)await assert.rejects(()=>listProjects(),/almacenamiento local/);
 console.log('studio-store: binary backup, immutable originals, metadata validation and rejection checks passed');
+// New format rejects same-length corruption of data and metadata.
+const bytes=new Uint8Array(await archive.arrayBuffer());bytes[bytes.length-1]^=1;
+await assert.rejects(()=>decodeBackup(new Blob([bytes])),/Integridad/);
+const headerLen=new DataView(await archive.slice(8,12).arrayBuffer()).getUint32(0);
+const header=JSON.parse(await archive.slice(12,12+headerLen).text());
+function repack(h){const data=new TextEncoder().encode(JSON.stringify(h)),n=new Uint8Array(4);new DataView(n.buffer).setUint32(0,data.length);return new Blob(['RESONA1\n',n,data,archive.slice(12+headerLen)]);}
+const changed=structuredClone(header);changed.project.title='Modificado';
+await assert.rejects(()=>decodeBackup(repack(changed)),/Integridad/);
+// A genuine legacy v1 archive remains readable, but it cannot claim checksum verification.
+const legacy={format:'resonancia',version:1,project:header.project,assets:header.assets.map(({sha256,...meta})=>meta)};
+assert.equal((await decodeBackup(repack(legacy))).verified,false);
+assert.equal(decoded.verified,true);
+const unused={...a,id:uid(),name:'Audio de biblioteca sin pista'};
+const library=await decodeBackup(await encodeBackup(p,[a,b,c,unused],{includeLibrary:true}));
+assert.equal(library.assets.length,4);
+assert.ok(library.assets.some(a=>a.id===unused.id));
+console.log('Checksums v2, backward compatibility v1, full library backup passed');
